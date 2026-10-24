@@ -14,6 +14,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
+from django.core.cache import cache
 
 from users.models import UserPreferences
 from tasks.models import Task
@@ -23,6 +24,7 @@ class UserRegistrationTests(APITestCase):
     """Test user registration endpoint (/api/auth/register/)."""
 
     def setUp(self):
+        cache.clear()
         self.register_url = reverse('auth-register')
 
     def test_registration_success(self):
@@ -118,6 +120,7 @@ class UserLoginTests(APITestCase):
     """Test user login / token obtain endpoint (/api/auth/login/)."""
 
     def setUp(self):
+        cache.clear()
         self.login_url = reverse('auth-login')
         self.username = 'testloginuser'
         self.password = 'ValidPassword123!'
@@ -174,6 +177,7 @@ class TokenRefreshTests(APITestCase):
     """Test token refresh endpoint (/api/auth/refresh/)."""
 
     def setUp(self):
+        cache.clear()
         self.login_url = reverse('auth-login')
         self.refresh_url = reverse('auth-refresh')
         self.user = User.objects.create_user(username='refreshuser', password='Password123!')
@@ -219,6 +223,7 @@ class ProtectedEndpointTests(APITestCase):
     """Test access control on protected endpoints (/api/auth/me/, /api/preferences/)."""
 
     def setUp(self):
+        cache.clear()
         self.profile_url = reverse('auth-profile')
         self.user = User.objects.create_user(
             username='authuser',
@@ -266,6 +271,7 @@ class UserPreferencesTests(APITestCase):
     """Test user preferences endpoint (/api/preferences/)."""
 
     def setUp(self):
+        cache.clear()
         self.preferences_url = reverse('preferences')
         self.user = User.objects.create_user(username='prefuser', password='Password123!')
         login_response = self.client.post(
@@ -312,6 +318,7 @@ class UserIsolationTests(APITestCase):
     """Test strict data isolation between different authenticated users."""
 
     def setUp(self):
+        cache.clear()
         # Create User A
         self.user_a = User.objects.create_user(username='user_a', email='a@example.com', password='Password123!')
         res_a = self.client.post(reverse('auth-login'), {'username': 'user_a', 'password': 'Password123!'}, format='json')

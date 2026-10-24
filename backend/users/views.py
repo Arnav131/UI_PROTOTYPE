@@ -1,14 +1,25 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import UserRegistrationSerializer, UserProfileSerializer, UserPreferencesSerializer
 from .models import UserPreferences
+from .throttles import LoginRateThrottle, RegisterRateThrottle
+
+
+class LoginView(TokenObtainPairView):
+    """
+    Obtain JWT token pair (login) with brute-force rate limiting.
+    Contract identical to TokenObtainPairView.
+    """
+    throttle_classes = [LoginRateThrottle]
 
 
 class RegisterView(generics.CreateAPIView):
     """Register a new user. No authentication required."""
     serializer_class = UserRegistrationSerializer
     permission_classes = (permissions.AllowAny,)
+    throttle_classes = [RegisterRateThrottle]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

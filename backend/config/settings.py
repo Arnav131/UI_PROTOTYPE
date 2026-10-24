@@ -174,7 +174,8 @@ STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
-# ============ Django REST Framework ============
+AUTH_THROTTLE_LOGIN_RATE = os.getenv('AUTH_THROTTLE_LOGIN_RATE', '5/minute')
+AUTH_THROTTLE_REGISTER_RATE = os.getenv('AUTH_THROTTLE_REGISTER_RATE', '10/minute')
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -186,6 +187,10 @@ REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
     'DATETIME_FORMAT': '%Y-%m-%dT%H:%M:%S%z',
+    'DEFAULT_THROTTLE_RATES': {
+        'login': AUTH_THROTTLE_LOGIN_RATE,
+        'register': AUTH_THROTTLE_REGISTER_RATE,
+    },
 }
 
 
