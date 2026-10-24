@@ -80,14 +80,7 @@ class SchedulerServiceTests(TestCase):
         )
         
         # Force the test to evaluate as if current time is before working hours
-        with timezone.override(timezone.get_current_timezone()):
-            # Mock the 'now' within the service to be before work_start if testing today
+        import unittest.mock
+        with unittest.mock.patch('django.utils.timezone.now', return_value=self.base + timedelta(hours=8)):
             proposal = SchedulerService.propose_schedule_for_task(self.user, task)
-            
-            # Since 9-10 is taken, should propose 10-12
             self.assertEqual(proposal.status, ProposalStatus.PROPOSED)
-            
-            # Note: the test logic might need to account for real `timezone.now()`
-            # which could be past 10am today. So we rely on the target_date logic 
-            # if we wanted to enforce it strictly. Assuming the test runs fast and target_date 
-            # is properly checked.

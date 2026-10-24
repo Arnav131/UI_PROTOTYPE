@@ -6,10 +6,12 @@ This is the primary security boundary — a user can never see or modify
 another user's tasks.
 """
 
+from datetime import datetime
 from django.utils import timezone
 from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 from .models import Task
 from .serializers import TaskSerializer
 from .reminder_engine import ReminderEngine
@@ -50,6 +52,10 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         date_filter = self.request.query_params.get('date')
         if date_filter:
+            try:
+                datetime.strptime(date_filter, '%Y-%m-%d').date()
+            except ValueError:
+                raise ValidationError({'date': ['Invalid date format. Expected YYYY-MM-DD.']})
             qs = qs.filter(scheduled_start__date=date_filter)
 
         return qs

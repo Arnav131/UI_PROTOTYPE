@@ -1,6 +1,12 @@
 from rest_framework import serializers
 from tasks.serializers import TaskCompactSerializer
 
+class DateFilterQuerySerializer(serializers.Serializer):
+    date = serializers.DateField(required=False)
+
+class ProposeScheduleRequestSerializer(serializers.Serializer):
+    task_id = serializers.UUIDField(required=True)
+
 class SlotSerializer(serializers.Serializer):
     start = serializers.DateTimeField()
     end = serializers.DateTimeField()

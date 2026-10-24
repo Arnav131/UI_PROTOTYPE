@@ -66,6 +66,7 @@ class SchedulerAPITests(APITestCase):
         self.assertEqual(response.data['conflicts'][0]['overlap_minutes'], 60)
 
     def test_propose_schedule(self):
+        import unittest.mock
         task = Task.objects.create(
             user=self.user,
             title='New Task',
@@ -74,7 +75,8 @@ class SchedulerAPITests(APITestCase):
         )
         
         url = reverse('schedule-propose')
-        response = self.client.post(url, {'task_id': str(task.id)})
+        with unittest.mock.patch('django.utils.timezone.now', return_value=self.base + timedelta(hours=8)):
+            response = self.client.post(url, {'task_id': str(task.id)})
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], 'PROPOSED')
