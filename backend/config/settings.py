@@ -10,20 +10,60 @@ from pathlib import Path
 from datetime import timedelta
 
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Load .env file
-load_dotenv(BASE_DIR / '.env')
+# Load .env file (unless skipped in isolated test environments)
+if os.getenv('SKIP_DOTENV') != '1':
+    load_dotenv(BASE_DIR / '.env')
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-dev-key-change-in-production')
+# Default DEBUG to False when absent. Must be explicitly enabled for development.
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
+DEV_SECRET_KEY = 'django-insecure-dev-key-change-in-production'
+KNOWN_INSECURE_KEYS = {
+    DEV_SECRET_KEY,
+    'django-insecure-dev-key',
+    'your-django-secret-key-here',
+}
 
-ALLOWED_HOSTS = [h.strip() for h in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')]
+raw_secret = os.getenv('SECRET_KEY', '').strip()
+
+if not DEBUG:
+    if not raw_secret:
+        raise ImproperlyConfigured('SECRET_KEY environment variable is required when DEBUG is False.')
+    if raw_secret in KNOWN_INSECURE_KEYS or raw_secret.startswith('django-insecure-'):
+        raise ImproperlyConfigured('A secure, non-development SECRET_KEY must be provided when DEBUG is False.')
+    if len(raw_secret) < 50:
+        raise ImproperlyConfigured('SECRET_KEY must be at least 50 characters long in production mode.')
+    SECRET_KEY = raw_secret
+else:
+    # Explicit development mode allows fallback to the standard development key
+    SECRET_KEY = raw_secret if raw_secret else DEV_SECRET_KEY
+
+# ALLOWED_HOSTS
+raw_allowed_hosts = os.getenv('ALLOWED_HOSTS', '')
+if raw_allowed_hosts:
+    ALLOWED_HOSTS = [h.strip() for h in raw_allowed_hosts.split(',') if h.strip()]
+elif DEBUG:
+    ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver']
+else:
+    ALLOWED_HOSTS = []
+
+# HTTPS & Cookie Security Settings
+# In production, cookies default to secure. Redirection/HSTS default to False/0 to avoid breaking environments
+# where TLS termination or reverse proxy handles SSL, but can be enabled via environment variables.
+SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', str(not DEBUG)).lower() in ('true', '1', 'yes')
+CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', str(not DEBUG)).lower() in ('true', '1', 'yes')
+SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'False').lower() in ('true', '1', 'yes')
+SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0'))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv('SECURE_HSTS_INCLUDE_SUBDOMAINS', 'False').lower() in ('true', '1', 'yes')
+SECURE_HSTS_PRELOAD = os.getenv('SECURE_HSTS_PRELOAD', 'False').lower() in ('true', '1', 'yes')
+
+if os.getenv('SECURE_PROXY_SSL_HEADER', 'False').lower() in ('true', '1', 'yes'):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Application definition
