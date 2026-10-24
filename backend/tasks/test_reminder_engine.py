@@ -209,8 +209,8 @@ class Test08_Timezone(ReminderEngineTestBase):
     def test_timezone_aware_comparison(self):
         # Django USE_TZ=True means all datetimes are stored as UTC internally.
         # Ensure the engine correctly handles timezone-aware datetimes.
-        import pytz
-        utc = pytz.UTC
+        from zoneinfo import ZoneInfo
+        utc = ZoneInfo('UTC')
 
         # Create a task scheduled at a specific UTC time
         utc_time = timezone.now().replace(
