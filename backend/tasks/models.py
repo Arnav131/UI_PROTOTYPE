@@ -94,7 +94,19 @@ class Task(models.Model):
     )
 
     class Meta:
-        ordering = ['-priority', 'scheduled_start', '-created_at']
+        ordering = [
+            models.Case(
+                models.When(priority='CRITICAL', then=models.Value(4)),
+                models.When(priority='HIGH', then=models.Value(3)),
+                models.When(priority='MEDIUM', then=models.Value(2)),
+                models.When(priority='LOW', then=models.Value(1)),
+                default=models.Value(0),
+                output_field=models.IntegerField(),
+            ).desc(),
+            'scheduled_start',
+            '-created_at',
+            'id',
+        ]
         indexes = [
             models.Index(fields=['user', 'status']),
             models.Index(fields=['user', 'scheduled_start']),

@@ -12,9 +12,30 @@ from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
+from django.db import models
 from .models import Task
 from .serializers import TaskSerializer
 from .reminder_engine import ReminderEngine
+
+
+class TaskOrderingFilter(filters.OrderingFilter):
+    """
+    Ensures ordering by priority uses numeric importance (CRITICAL > HIGH > MEDIUM > LOW)
+    rather than alphabetical order.
+    """
+    def filter_queryset(self, request, queryset, view):
+        ordering = self.get_ordering(request, queryset, view)
+        if ordering:
+            new_ordering = []
+            for field in ordering:
+                if field == 'priority':
+                    new_ordering.extend(['priority_weight', 'scheduled_start', '-created_at', 'id'])
+                elif field == '-priority':
+                    new_ordering.extend(['-priority_weight', 'scheduled_start', '-created_at', 'id'])
+                else:
+                    new_ordering.append(field)
+            return queryset.order_by(*new_ordering)
+        return queryset
 
 
 class TaskViewSet(viewsets.ModelViewSet):
@@ -34,12 +55,21 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     serializer_class = TaskSerializer
     lookup_field = 'id'
-    filter_backends = [filters.OrderingFilter]
+    filter_backends = [TaskOrderingFilter]
     ordering_fields = ['priority', 'deadline', 'scheduled_start', 'created_at']
 
     def get_queryset(self):
         """CRITICAL: Always scope to authenticated user."""
-        qs = Task.objects.filter(user=self.request.user)
+        qs = Task.objects.filter(user=self.request.user).annotate(
+            priority_weight=models.Case(
+                models.When(priority=Task.Priority.CRITICAL, then=models.Value(4)),
+                models.When(priority=Task.Priority.HIGH, then=models.Value(3)),
+                models.When(priority=Task.Priority.MEDIUM, then=models.Value(2)),
+                models.When(priority=Task.Priority.LOW, then=models.Value(1)),
+                default=models.Value(0),
+                output_field=models.IntegerField(),
+            )
+        )
 
         # Optional filters via query params
         status_filter = self.request.query_params.get('status')
