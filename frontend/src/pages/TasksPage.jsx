@@ -90,10 +90,11 @@ export default function TasksPage() {
     setSaving(true);
 
     const payload = { ...form };
-    // Convert local datetime inputs to ISO with timezone
-    if (payload.deadline) payload.deadline = new Date(payload.deadline).toISOString();
-    if (payload.scheduled_start)
-      payload.scheduled_start = new Date(payload.scheduled_start).toISOString();
+    // Convert local datetime inputs to ISO with timezone, or null if omitted
+    payload.deadline = payload.deadline ? new Date(payload.deadline).toISOString() : null;
+    payload.scheduled_start = payload.scheduled_start
+      ? new Date(payload.scheduled_start).toISOString()
+      : null;
 
     try {
       if (editingTask) {

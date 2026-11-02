@@ -60,6 +60,17 @@ class GoalSerializer(serializers.ModelSerializer):
             'tasks',
         ]
 
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            data = data.copy()
+            if 'target_date' in data and data['target_date'] == '':
+                data['target_date'] = None
+        elif isinstance(data, dict):
+            data = dict(data)
+            if 'target_date' in data and data['target_date'] == '':
+                data['target_date'] = None
+        return super().to_internal_value(data)
+
     def validate_title(self, value):
         if not value or not value.strip():
             raise serializers.ValidationError("Goal title cannot be blank.")

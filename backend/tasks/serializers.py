@@ -48,6 +48,20 @@ class TaskSerializer(serializers.ModelSerializer):
         if request and hasattr(request, 'user') and request.user.is_authenticated:
             self.fields['goal'].queryset = Goal.objects.filter(user=request.user)
 
+    def to_internal_value(self, data):
+        # Normalize empty string datetime fields to None
+        if hasattr(data, 'copy'):
+            data = data.copy()
+            for field in ('deadline', 'scheduled_start', 'scheduled_end'):
+                if field in data and data[field] == '':
+                    data[field] = None
+        elif isinstance(data, dict):
+            data = dict(data)
+            for field in ('deadline', 'scheduled_start', 'scheduled_end'):
+                if field in data and data[field] == '':
+                    data[field] = None
+        return super().to_internal_value(data)
+
     def get_duration_minutes(self, obj):
         if obj.estimated_duration:
             return int(obj.estimated_duration.total_seconds() / 60)
