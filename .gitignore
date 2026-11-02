@@ -32,6 +32,9 @@ backend/.env
 backend/db.sqlite3
 backend/db.sqlite3-journal
 backend/token.txt
+backend/staticfiles/
+staticfiles/
+*.sqlite3
 *.log
 *.err
 local_settings.py
@@ -40,10 +43,14 @@ db.sqlite3-journal
 
 # Node / Frontend
 node_modules/
+frontend/node_modules/
+.vite/
+frontend/.vite/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 frontend/dist/
+dist/
 frontend/dist-ssr/
 *.local
 ssr-tmp.mjs
