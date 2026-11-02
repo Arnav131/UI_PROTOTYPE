@@ -41,3 +41,8 @@ export async function reopenTask(id) {
   const res = await client.post(`/tasks/${id}/reopen/`);
   return res.data;
 }
+
+export async function getAnalyticsSummary() {
+  const res = await client.get("/tasks/analytics/summary/");
+  return res.data;
+}

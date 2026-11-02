@@ -6,16 +6,18 @@ This is the primary security boundary — a user can never see or modify
 another user's tasks.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta, date
 from django.utils import timezone
 from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 from .models import Task
 from .serializers import TaskSerializer
 from .reminder_engine import ReminderEngine
+from goals.models import Goal
 
 
 class TaskOrderingFilter(filters.OrderingFilter):
@@ -136,3 +138,143 @@ class TaskViewSet(viewsets.ModelViewSet):
         engine = ReminderEngine()
         reminders = engine.check_due_reminders(request.user)
         return Response({'reminders': reminders})
+
+    @action(detail=False, methods=['get'], url_path='analytics/summary')
+    def analytics_summary(self, request):
+        """
+        GET /api/tasks/analytics/summary/
+        Server-side productivity metrics:
+        - Today's completion rate and counts
+        - Active daily completion streak & all-time record
+        - Total focus hours
+        - 90-day activity heatmap dataset
+        - Priority breakdown & Goals summary
+        """
+        user = request.user
+        local_now = timezone.localtime(timezone.now())
+        today = local_now.date()
+
+        # 1. Today's stats
+        user_tasks = Task.objects.filter(user=user)
+        today_scheduled_or_due = user_tasks.filter(
+            Q(scheduled_start__date=today) | Q(deadline__date=today)
+        )
+        completed_today_qs = user_tasks.filter(
+            status=Task.Status.COMPLETED
+        ).filter(
+            Q(updated_at__date=today) | Q(scheduled_start__date=today) | Q(deadline__date=today)
+        ).distinct()
+
+        completed_today_count = completed_today_qs.count()
+        scheduled_today_count = today_scheduled_or_due.count()
+        total_today_denom = max(scheduled_today_count, completed_today_count)
+        completion_rate = round((completed_today_count / total_today_denom) * 100) if total_today_denom > 0 else 0
+
+        # 2. Focus Time (completed tasks duration)
+        completed_tasks_with_dur = user_tasks.filter(
+            status=Task.Status.COMPLETED,
+            estimated_duration__isnull=False
+        )
+        total_focus_seconds = sum(t.estimated_duration.total_seconds() for t in completed_tasks_with_dur)
+        total_focus_minutes = int(total_focus_seconds // 60)
+        focus_hours = round(total_focus_minutes / 60, 1)
+
+        # 3. Streaks (consecutive calendar days with completed tasks)
+        all_completed = user_tasks.filter(status=Task.Status.COMPLETED)
+        completed_dates = set(
+            timezone.localtime(t.updated_at).date()
+            for t in all_completed
+        )
+
+        current_streak = 0
+        if today in completed_dates:
+            check_date = today
+            while check_date in completed_dates:
+                current_streak += 1
+                check_date -= timedelta(days=1)
+        elif (today - timedelta(days=1)) in completed_dates:
+            check_date = today - timedelta(days=1)
+            while check_date in completed_dates:
+                current_streak += 1
+                check_date -= timedelta(days=1)
+
+        # Best streak
+        best_streak = current_streak
+        if completed_dates:
+            sorted_dates = sorted(completed_dates)
+            temp_streak = 1
+            max_streak = 1
+            for i in range(1, len(sorted_dates)):
+                if sorted_dates[i] == sorted_dates[i - 1] + timedelta(days=1):
+                    temp_streak += 1
+                    max_streak = max(max_streak, temp_streak)
+                else:
+                    temp_streak = 1
+            best_streak = max(best_streak, max_streak)
+
+        # 4. 90-Day Activity Heatmap
+        date_counts = {}
+        for d in (timezone.localtime(t.updated_at).date() for t in all_completed):
+            date_counts[d] = date_counts.get(d, 0) + 1
+
+        heatmap_90d = []
+        start_date = today - timedelta(days=89)
+        for i in range(90):
+            cur_d = start_date + timedelta(days=i)
+            cnt = date_counts.get(cur_d, 0)
+            if cnt == 0:
+                intensity = 0
+            elif cnt == 1:
+                intensity = 1
+            elif cnt <= 3:
+                intensity = 2
+            elif cnt <= 5:
+                intensity = 3
+            else:
+                intensity = 4
+            heatmap_90d.append({
+                "date": cur_d.isoformat(),
+                "count": cnt,
+                "intensity": intensity,
+            })
+
+        # 5. Priority breakdown of active tasks
+        priority_breakdown = {
+            Task.Priority.CRITICAL: 0,
+            Task.Priority.HIGH: 0,
+            Task.Priority.MEDIUM: 0,
+            Task.Priority.LOW: 0,
+        }
+        for t in user_tasks.filter(status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS]):
+            if t.priority in priority_breakdown:
+                priority_breakdown[t.priority] += 1
+
+        # 6. Goals Summary
+        user_goals = Goal.objects.filter(user=user)
+        goal_summary = {
+            "total": user_goals.count(),
+            "active": user_goals.filter(status=Goal.Status.ACTIVE).count(),
+            "completed": user_goals.filter(status=Goal.Status.COMPLETED).count(),
+            "paused": user_goals.filter(status=Goal.Status.PAUSED).count(),
+        }
+
+        return Response({
+            "today_stats": {
+                "completed_today": completed_today_count,
+                "scheduled_today": scheduled_today_count,
+                "completion_rate": completion_rate,
+            },
+            "streak_stats": {
+                "current_streak_days": current_streak,
+                "best_streak_days": best_streak,
+            },
+            "focus_stats": {
+                "total_focus_minutes": total_focus_minutes,
+                "focus_hours": focus_hours,
+            },
+            "active_tasks_count": user_tasks.filter(status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS]).count(),
+            "total_completed_tasks": all_completed.count(),
+            "priority_breakdown": priority_breakdown,
+            "goal_summary": goal_summary,
+            "heatmap_90d": heatmap_90d,
+        }, status=status.HTTP_200_OK)

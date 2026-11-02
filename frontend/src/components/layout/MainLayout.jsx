@@ -15,6 +15,7 @@ import NotificationToast from "../NotificationToast.jsx";
 const NAV_ITEMS = [
   { to: "/", icon: "fire", label: "Dashboard" },
   { to: "/tasks", icon: "todo", label: "Tasks" },
+  { to: "/goals", icon: "folder", label: "Goals" },
   { to: "/schedule", icon: "coffee", label: "Schedule" },
   { to: "/assistant", icon: "star", label: "Assistant" },
   { to: "/tools", icon: "bolt", label: "Tools" },

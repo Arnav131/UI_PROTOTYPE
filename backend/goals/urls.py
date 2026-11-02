@@ -1,7 +1,10 @@
-"""Goals URLs — minimal for Phase 1, expanded later."""
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import GoalViewSet
 
-from django.urls import path
+router = DefaultRouter()
+router.register(r'', GoalViewSet, basename='goal')
 
 urlpatterns = [
-    # Goal CRUD endpoints will be added in a later phase
+    path('', include(router.urls)),
 ]

@@ -12,6 +12,7 @@ import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import TasksPage from "./pages/TasksPage.jsx";
+import GoalsPage from "./pages/GoalsPage.jsx";
 import SchedulePage from "./pages/SchedulePage.jsx";
 import AssistantPage from "./pages/AssistantPage.jsx";
 import ToolsPage from "./pages/ToolsPage.jsx";
@@ -81,6 +82,7 @@ function AppContent() {
         >
           <Route index element={<DashboardPage />} />
           <Route path="tasks" element={<TasksPage />} />
+          <Route path="goals" element={<GoalsPage />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="assistant" element={<AssistantPage />} />
           <Route path="tools" element={<ToolsPage />} />

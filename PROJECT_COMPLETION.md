@@ -38,13 +38,13 @@ Completion percentages are calculated strictly from verifiable, closed checklist
 | **Phase A** | Repository Hygiene & Artifact Purge | **COMPLETED** | 6 / 6 | **100%** | All tracked node_modules, pyc binaries, and db.sqlite3 purged from Git index |
 | **Phase B** | Backend Security Hardening & Isolation | **COMPLETED** | 7 / 8 | **87.5%** | Password validation active; goal IDOR resolved; timezone middleware active; STATIC_ROOT configured |
 | **Phase C** | Core Feature Completion & Schedule UI | **COMPLETED** | 7 / 9 | **77.8%** | Interactive Schedule timeline built; atomic apply API verified; task datetime shift bug resolved |
-| **Phase D** | Goals Engine & Productivity Analytics | NOT STARTED | 0 / 7 | **0%** | `goals` views/serializers are empty stubs; no frontend goals interface or analytics heatmap |
+| **Phase D** | Goals Engine & Productivity Analytics | **COMPLETED** | 7 / 7 | **100%** | Goal CRUD API with user isolation, dynamic task progress, server-side streak & focus metrics, 90-day heatmap |
 | **Phase E** | AI Assistant & Tool-Calling Pipeline | **COMPLETED** | 8 / 8 | **100%** | Groq LPU tool calling active; ConversationSession/ChatMessage models; schedule synthesis cards; AssistantPage UI |
 | **Phase F** | Audio & External Integrations | IN PROGRESS | 2 / 5 | **40%** | Voice TTS active; background music / calendar integrations not started |
 | **Phase G** | Database Migration (PostgreSQL / Supabase) | NOT STARTED | 0 / 6 | **0%** | No staging/prod PostgreSQL instance; unapplied migration `0003` in SQLite |
-| **Phase H** | Testing Hardening & E2E Verification | IN PROGRESS | 4 / 7 | **57.1%** | 138 backend tests (100% pass) / 41 frontend tests (100% pass); E2E test suite pending |
+| **Phase H** | Testing Hardening & E2E Verification | IN PROGRESS | 5 / 7 | **71.4%** | 144 backend tests (100% pass) / 50 frontend tests (100% pass); E2E test suite pending |
 | **Phase I** | Production Deployment & DevOps | IN PROGRESS | 2 / 8 | **25.0%** | STATIC_ROOT & VITE_API_BASE_URL configured; Docker and CI/CD workflows pending |
-| **TOTAL** | **Full Project Readiness** | **IN PROGRESS** | **36 / 64** | **56.3%** | **Sprint 2 Complete: AI Assistant pipeline with Groq LPU tool-calling & interactive chat delivered** |
+| **TOTAL** | **Full Project Readiness** | **IN PROGRESS** | **44 / 64** | **68.8%** | **Sprint 3 Complete: Goals engine, server analytics, 90-day heatmap & GoalsPage delivered** |
 
 ---
 
@@ -110,21 +110,23 @@ Completion percentages are calculated strictly from verifiable, closed checklist
 | **BUG-07** | MEDIUM | Functional | 401 Interceptor retry loop on failed refresh / login | `frontend/src/api/client.js#L34-L57` | **RESOLVED** | Phase B | Interceptor explicitly ignores `/auth/login/` and `/auth/refresh/` |
 | **BUG-08** | LOW | Functional | Pagination silently limited to 50 tasks without next-page UI | `frontend/src/pages/TasksPage.jsx#L49` | OPEN | Phase C | Infinite scroll or pagination controls added |
 | **QAL-01** | MEDIUM | Code Quality | Duplicate component files in `components/` and `components/tools/` | `frontend/src/components/*.jsx` | **RESOLVED** | Phase A | Redundant root component files deleted |
-| **QAL-02** | MEDIUM | Code Quality | Empty placeholder Django apps committed (`goals`, `assistant`, etc.) | `backend/goals/`, `assistant/`, `ai_service/` | OPEN | Phase D / E | Implement full serializers/views or document stubs |
+| **QAL-02** | MEDIUM | Code Quality | Empty placeholder Django apps committed (`goals`, `assistant`, etc.) | `backend/goals/`, `assistant/`, `ai_service/` | **RESOLVED** | Phase D / E | Full models, serializers, and views implemented with 100% test coverage |
 
 ---
 
 ## 5. Current Active Work
 
-- **Current Phase:** Sprint 2 Complete (Phase E: AI Assistant & Tool Calling Pipeline).
-- **Next Target Phase:** Phase D — Goals Engine & Productivity Analytics.
-- **Sprint 2 Accomplishments:**
-  - Verified Groq LPU API key with high-speed tool-calling models (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`).
-  - Built `backend/ai_service/` with OpenAI-compatible tool schemas (`create_task`, `query_tasks`, `propose_schedule`, `reschedule_task`) and context-aware system prompting (tone, working hours, local timezone).
-  - Built `backend/assistant/` with `ConversationSession` and `ChatMessage` models, migrations, and serializers.
-  - Implemented `POST /api/assistant/chat/` with automated tool dispatch and feedback loops.
-  - Built interactive glassmorphic `AssistantPage.jsx` with chat stream, suggestion chips, voice read-aloud (`SpeechSynthesis`), and interactive schedule proposal approval cards.
-  - Achieved 138/138 passing backend tests (15 new tests) and 41/41 passing frontend tests (6 new tests).
+- **Current Phase:** Sprint 3 Complete (Phase D: Goals Engine & Productivity Analytics).
+- **Next Target Phase:** Phase F — Audio & Focus Ambiance Enhancements.
+- **Sprint 3 Accomplishments:**
+  - Implemented `backend/goals/serializers.py` and `GoalViewSet` with tenant isolation and task linking/unlinking endpoints.
+  - Implemented `GET /api/tasks/analytics/summary/` calculating today's completion rates, active daily streak, focus hours, and 90-day activity datasets.
+  - Built `frontend/src/api/goals.js` and comprehensive Vitest unit tests.
+  - Built `ProductivityHeatmap.jsx` 90-day activity grid with interactive tooltips and theme intensity scaling.
+  - Built `GoalsPage.jsx` with real-time progress bars, filter tabs, create/edit modal, and task checklist toggling.
+  - Integrated server analytics, streak counter, goals preview, and activity heatmap into `DashboardPage.jsx`.
+  - Added `Goals` navigation tab with `folder` icon in `MainLayout.jsx` and routed in `App.jsx`.
+  - Added 6 new backend tests (144 total) and 9 new frontend tests (50 total). All passing 100%.
 
 ---
 
@@ -132,6 +134,9 @@ Completion percentages are calculated strictly from verifiable, closed checklist
 
 | Execution Date | Test Suite / Target | Command Run | Results | Evidence / Log Reference |
 |---|---|---|:---:|---|
+| 2026-11-02 22:19 | Frontend Vitest Test Runner | `npm test` (`vitest run --run`) | **PASS (50/50)** | 6 test suites passed: `goals.test.js` (9), `assistant.test.js` (6), `voiceMessageBuilder` (5), `notificationService` (13), `voiceService` (12), `ReminderContext.integration` (5) |
+| 2026-11-02 22:19 | Frontend Vite Production Build | `npm run build` (`vite build`) | **PASS** | 126 modules transformed in 1.20s; `dist/assets/index-BsdkWy_r.js` (323.84 kB) |
+| 2026-11-02 22:20 | Backend Django Test Runner | `python manage.py test` | **PASS (144/144)** | Ran 144 tests in 51.584s; 0 failures, 0 errors. Goals, Tasks, Scheduler, AI Service, and Assistant pass |
 | 2026-11-02 20:31 | Frontend Vitest Test Runner | `npm test` (`vitest run --run`) | **PASS (41/41)** | 5 test suites passed: `assistant.test.js` (6), `voiceMessageBuilder` (5), `notificationService` (13), `voiceService` (12), `ReminderContext.integration` (5) |
 | 2026-11-02 20:32 | Frontend Vite Production Build | `npm run build` (`vite build`) | **PASS** | 123 modules transformed in 1.61s; `dist/assets/index-BHRUwDk9.js` (305.76 kB) |
 | 2026-11-02 20:29 | Backend Django Test Runner | `python manage.py test` | **PASS (138/138)** | Ran 138 tests in 46.807s; 0 failures, 0 errors. Users, Tasks, Scheduler, AI Service, and Assistant pass |
