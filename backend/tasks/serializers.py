@@ -9,6 +9,7 @@ and enforces business rules.
 from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
+from goals.models import Goal
 from .models import Task
 
 
@@ -41,12 +42,24 @@ class TaskSerializer(serializers.ModelSerializer):
             'estimated_duration': {'read_only': True},
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        if request and hasattr(request, 'user') and request.user.is_authenticated:
+            self.fields['goal'].queryset = Goal.objects.filter(user=request.user)
+
     def get_duration_minutes(self, obj):
         if obj.estimated_duration:
             return int(obj.estimated_duration.total_seconds() / 60)
         return None
 
     def validate(self, attrs):
+        # Enforce multi-tenant isolation on Goal
+        goal = attrs.get('goal')
+        request = self.context.get('request')
+        if goal and request and hasattr(request, 'user') and request.user.is_authenticated:
+            if goal.user_id != request.user.id:
+                raise serializers.ValidationError({'goal': 'Invalid goal selection.'})
         # Convert duration_minutes to timedelta
         duration_mins = attrs.pop('estimated_duration_minutes', None)
         if duration_mins is not None:

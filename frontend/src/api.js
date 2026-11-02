@@ -1,23 +1,39 @@
-const API_BASE = "/api";
+/**
+ * Local storage session persistence for focus/Pomodoro tools.
+ */
 
 export async function getSessions() {
-  const res = await fetch(`${API_BASE}/sessions`);
-  if (!res.ok) throw new Error("Failed to load sessions");
-  return res.json();
+  try {
+    const raw = localStorage.getItem("productivity_focus_sessions");
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function addSession(session) {
-  const res = await fetch(`${API_BASE}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(session),
-  });
-  if (!res.ok) throw new Error("Failed to save session");
-  return res.json();
+  const current = await getSessions();
+  const newSession = {
+    ...session,
+    id: Date.now().toString(),
+    timestamp: new Date().toISOString(),
+  };
+  const updated = [newSession, ...current].slice(0, 50);
+  try {
+    localStorage.setItem("productivity_focus_sessions", JSON.stringify(updated));
+  } catch (e) {
+    console.warn("Could not save session to localStorage", e);
+  }
+  return newSession;
 }
 
 export async function deleteSession(id) {
-  const res = await fetch(`${API_BASE}/sessions/${id}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("Failed to delete session");
-  return res.json();
+  const current = await getSessions();
+  const updated = current.filter((s) => s.id !== id);
+  try {
+    localStorage.setItem("productivity_focus_sessions", JSON.stringify(updated));
+  } catch (e) {
+    console.warn("Could not delete session from localStorage", e);
+  }
+  return { success: true };
 }

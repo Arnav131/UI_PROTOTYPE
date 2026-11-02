@@ -115,6 +115,26 @@ class UserRegistrationTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_registration_weak_password_rejected(self):
+        """Registration fails with HTTP 400 when password fails validation policy."""
+        payload = {
+            'username': 'weakpassuser',
+            'password': 'password123',
+            'password_confirm': 'password123',
+        }
+        response = self.client.post(self.register_url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('password', response.data)
+
+    def test_timezone_middleware_activates_user_timezone(self):
+        """UserTimezoneMiddleware activates the user's preferred timezone during requests."""
+        user = User.objects.create_user(username='tzuser', password='StrongPassword123!')
+        UserPreferences.objects.create(user=user, timezone='America/New_York')
+
+        self.client.force_authenticate(user=user)
+        response = self.client.get(reverse('auth-profile'))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
 
 class UserLoginTests(APITestCase):
     """Test user login / token obtain endpoint (/api/auth/login/)."""

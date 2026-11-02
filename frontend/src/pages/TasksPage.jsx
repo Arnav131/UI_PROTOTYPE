@@ -11,6 +11,7 @@ import {
   completeTask,
   reopenTask,
 } from "../api/tasks.js";
+import { toLocalDatetimeInputString } from "../utils.js";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 const STATUSES = ["TODO", "IN_PROGRESS", "COMPLETED", "CANCELLED"];
@@ -73,10 +74,8 @@ export default function TasksPage() {
       description: task.description || "",
       notes: task.notes || "",
       priority: task.priority,
-      deadline: task.deadline ? task.deadline.slice(0, 16) : "",
-      scheduled_start: task.scheduled_start
-        ? task.scheduled_start.slice(0, 16)
-        : "",
+      deadline: toLocalDatetimeInputString(task.deadline),
+      scheduled_start: toLocalDatetimeInputString(task.scheduled_start),
       estimated_duration_minutes: task.duration_minutes || 60,
       is_locked: task.is_locked,
       is_flexible: task.is_flexible,

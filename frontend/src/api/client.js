@@ -9,7 +9,7 @@
 
 import axios from "axios";
 
-const API_BASE = "/api";
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
 const client = axios.create({
   baseURL: API_BASE,
@@ -25,13 +25,19 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-// Handle 401 — attempt token refresh
+// Handle 401 — attempt token refresh (except for login & refresh endpoints)
 client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    const requestUrl = originalRequest?.url || "";
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // Do not attempt token refresh on login or token refresh endpoints
+    const isAuthEndpoint =
+      requestUrl.includes("/auth/login/") ||
+      requestUrl.includes("/auth/refresh/");
+
+    if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
       const refresh = localStorage.getItem("refresh_token");
 
