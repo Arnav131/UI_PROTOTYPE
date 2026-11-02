@@ -189,3 +189,39 @@ class SchedulerService:
         )
 
         return ProposalBuilder.create_proposal(request, blocks, work_start, work_end)
+
+    @staticmethod
+    def apply_proposal(user, task_id, proposed_start, proposed_end, reschedules=None) -> dict:
+        """
+        Atomically commit proposed start and end times for the primary task,
+        along with any displaced flexible tasks.
+        """
+        from django.db import transaction
+        from django.shortcuts import get_object_or_404
+
+        with transaction.atomic():
+            primary_task = get_object_or_404(Task, id=task_id, user=user)
+            primary_task.scheduled_start = proposed_start
+            primary_task.scheduled_end = proposed_end
+            primary_task.save(update_fields=['scheduled_start', 'scheduled_end', 'updated_at'])
+
+            rescheduled_count = 0
+            if reschedules:
+                for item in reschedules:
+                    resched_task_id = item.get('task_id')
+                    r_start = item.get('proposed_start')
+                    r_end = item.get('proposed_end')
+                    if resched_task_id and r_start and r_end:
+                        t = get_object_or_404(Task, id=resched_task_id, user=user)
+                        t.scheduled_start = r_start
+                        t.scheduled_end = r_end
+                        t.save(update_fields=['scheduled_start', 'scheduled_end', 'updated_at'])
+                        rescheduled_count += 1
+
+            return {
+                'status': 'APPLIED',
+                'primary_task_id': str(primary_task.id),
+                'scheduled_start': primary_task.scheduled_start,
+                'scheduled_end': primary_task.scheduled_end,
+                'rescheduled_count': rescheduled_count,
+            }

@@ -9,8 +9,10 @@ from tasks.models import Task
 from .services import SchedulerService
 from .serializers import (
     SlotSerializer, ConflictReportSerializer, ScheduleProposalSerializer,
-    DateFilterQuerySerializer, ProposeScheduleRequestSerializer
+    DateFilterQuerySerializer, ProposeScheduleRequestSerializer,
+    ApplyScheduleProposalRequestSerializer
 )
+
 
 class FreeSlotsView(views.APIView):
     """GET /api/schedule/free-slots/?date=YYYY-MM-DD"""
@@ -82,3 +84,23 @@ class ProposeScheduleView(views.APIView):
         
         serializer = ScheduleProposalSerializer(asdict(proposal))
         return Response(serializer.data)
+
+
+class ApplyScheduleProposalView(views.APIView):
+    """POST /api/schedule/apply/ - Atomically commit schedule proposal times"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        req_serializer = ApplyScheduleProposalRequestSerializer(data=request.data)
+        if not req_serializer.is_valid():
+            return Response(req_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        data = req_serializer.validated_data
+        result = SchedulerService.apply_proposal(
+            user=request.user,
+            task_id=data['task_id'],
+            proposed_start=data['proposed_start'],
+            proposed_end=data['proposed_end'],
+            reschedules=data.get('reschedules', []),
+        )
+        return Response(result, status=status.HTTP_200_OK)

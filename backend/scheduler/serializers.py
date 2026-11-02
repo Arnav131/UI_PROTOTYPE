@@ -40,3 +40,15 @@ class ConflictItemSerializer(serializers.Serializer):
 class ConflictReportSerializer(serializers.Serializer):
     has_conflict = serializers.BooleanField()
     conflicts = ConflictItemSerializer(many=True)
+
+class RescheduleApplyItemSerializer(serializers.Serializer):
+    task_id = serializers.UUIDField(required=True)
+    proposed_start = serializers.DateTimeField(required=True)
+    proposed_end = serializers.DateTimeField(required=True)
+
+class ApplyScheduleProposalRequestSerializer(serializers.Serializer):
+    task_id = serializers.UUIDField(required=True)
+    proposed_start = serializers.DateTimeField(required=True)
+    proposed_end = serializers.DateTimeField(required=True)
+    reschedules = RescheduleApplyItemSerializer(many=True, required=False, default=list)
+

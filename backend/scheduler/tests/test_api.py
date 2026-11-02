@@ -81,3 +81,42 @@ class SchedulerAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], 'PROPOSED')
         self.assertIsNotNone(response.data['proposed_start'])
+
+    def test_apply_schedule_proposal(self):
+        """POST /api/schedule/apply/ atomically updates primary and displaced tasks."""
+        primary_task = Task.objects.create(
+            user=self.user,
+            title='Primary Task',
+            estimated_duration=timedelta(hours=1),
+            status=Task.Status.TODO
+        )
+        flexible_task = Task.objects.create(
+            user=self.user,
+            title='Displaced Task',
+            scheduled_start=self.base + timedelta(hours=10),
+            scheduled_end=self.base + timedelta(hours=11),
+            status=Task.Status.TODO
+        )
+
+        url = reverse('schedule-apply')
+        payload = {
+            'task_id': str(primary_task.id),
+            'proposed_start': (self.base + timedelta(hours=10)).isoformat(),
+            'proposed_end': (self.base + timedelta(hours=11)).isoformat(),
+            'reschedules': [
+                {
+                    'task_id': str(flexible_task.id),
+                    'proposed_start': (self.base + timedelta(hours=11)).isoformat(),
+                    'proposed_end': (self.base + timedelta(hours=12)).isoformat(),
+                }
+            ]
+        }
+        response = self.client.post(url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], 'APPLIED')
+        self.assertEqual(response.data['rescheduled_count'], 1)
+
+        primary_task.refresh_from_db()
+        flexible_task.refresh_from_db()
+        self.assertEqual(primary_task.scheduled_start, self.base + timedelta(hours=10))
+        self.assertEqual(flexible_task.scheduled_start, self.base + timedelta(hours=11))
