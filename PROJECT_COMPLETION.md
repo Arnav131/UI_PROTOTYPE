@@ -39,12 +39,12 @@ Completion percentages are calculated strictly from verifiable, closed checklist
 | **Phase B** | Backend Security Hardening & Isolation | **COMPLETED** | 7 / 8 | **87.5%** | Password validation active; goal IDOR resolved; timezone middleware active; STATIC_ROOT configured |
 | **Phase C** | Core Feature Completion & Schedule UI | **COMPLETED** | 7 / 9 | **77.8%** | Interactive Schedule timeline built; atomic apply API verified; task datetime shift bug resolved |
 | **Phase D** | Goals Engine & Productivity Analytics | NOT STARTED | 0 / 7 | **0%** | `goals` views/serializers are empty stubs; no frontend goals interface or analytics heatmap |
-| **Phase E** | Gemini AI Assistant & Tool-Calling | **NEXT SPRINT** | 0 / 8 | **0%** | `ai_service` and `assistant` apps empty; `AssistantPage.jsx` is placeholder; awaiting Gemini API key |
+| **Phase E** | AI Assistant & Tool-Calling Pipeline | **COMPLETED** | 8 / 8 | **100%** | Groq LPU tool calling active; ConversationSession/ChatMessage models; schedule synthesis cards; AssistantPage UI |
 | **Phase F** | Audio & External Integrations | IN PROGRESS | 2 / 5 | **40%** | Voice TTS active; background music / calendar integrations not started |
 | **Phase G** | Database Migration (PostgreSQL / Supabase) | NOT STARTED | 0 / 6 | **0%** | No staging/prod PostgreSQL instance; unapplied migration `0003` in SQLite |
-| **Phase H** | Testing Hardening & E2E Verification | IN PROGRESS | 3 / 7 | **42.9%** | 123 backend tests (100% pass) / 35 frontend tests (100% pass); E2E test suite pending |
+| **Phase H** | Testing Hardening & E2E Verification | IN PROGRESS | 4 / 7 | **57.1%** | 138 backend tests (100% pass) / 41 frontend tests (100% pass); E2E test suite pending |
 | **Phase I** | Production Deployment & DevOps | IN PROGRESS | 2 / 8 | **25.0%** | STATIC_ROOT & VITE_API_BASE_URL configured; Docker and CI/CD workflows pending |
-| **TOTAL** | **Full Project Readiness** | **IN PROGRESS** | **27 / 64** | **42.2%** | **Sprint 1 Complete: Repo hygiene, security hardening, and interactive schedule UI delivered** |
+| **TOTAL** | **Full Project Readiness** | **IN PROGRESS** | **36 / 64** | **56.3%** | **Sprint 2 Complete: AI Assistant pipeline with Groq LPU tool-calling & interactive chat delivered** |
 
 ---
 
@@ -116,10 +116,15 @@ Completion percentages are calculated strictly from verifiable, closed checklist
 
 ## 5. Current Active Work
 
-- **Current Phase:** Sprint 1 Complete. Preparing for **Sprint 2: Gemini AI Assistant & Tool-Calling Pipeline**.
-- **Next Target Phase:** Phase E — Gemini AI Integration.
-- **Immediate Task:** Build `backend/ai_service/gemini_client.py`, define structured tools (`create_task`, `reschedule_task`, `query_tasks`, `propose_schedule`), wire `POST /api/assistant/chat/`, and build `AssistantPage.jsx` chat UI with approval action cards.
-- **Current Blockers:** User needs to paste their `GEMINI_API_KEY` into `backend/.env`.
+- **Current Phase:** Sprint 2 Complete (Phase E: AI Assistant & Tool Calling Pipeline).
+- **Next Target Phase:** Phase D — Goals Engine & Productivity Analytics.
+- **Sprint 2 Accomplishments:**
+  - Verified Groq LPU API key with high-speed tool-calling models (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`).
+  - Built `backend/ai_service/` with OpenAI-compatible tool schemas (`create_task`, `query_tasks`, `propose_schedule`, `reschedule_task`) and context-aware system prompting (tone, working hours, local timezone).
+  - Built `backend/assistant/` with `ConversationSession` and `ChatMessage` models, migrations, and serializers.
+  - Implemented `POST /api/assistant/chat/` with automated tool dispatch and feedback loops.
+  - Built interactive glassmorphic `AssistantPage.jsx` with chat stream, suggestion chips, voice read-aloud (`SpeechSynthesis`), and interactive schedule proposal approval cards.
+  - Achieved 138/138 passing backend tests (15 new tests) and 41/41 passing frontend tests (6 new tests).
 
 ---
 
@@ -127,6 +132,9 @@ Completion percentages are calculated strictly from verifiable, closed checklist
 
 | Execution Date | Test Suite / Target | Command Run | Results | Evidence / Log Reference |
 |---|---|---|:---:|---|
+| 2026-11-02 20:31 | Frontend Vitest Test Runner | `npm test` (`vitest run --run`) | **PASS (41/41)** | 5 test suites passed: `assistant.test.js` (6), `voiceMessageBuilder` (5), `notificationService` (13), `voiceService` (12), `ReminderContext.integration` (5) |
+| 2026-11-02 20:32 | Frontend Vite Production Build | `npm run build` (`vite build`) | **PASS** | 123 modules transformed in 1.61s; `dist/assets/index-BHRUwDk9.js` (305.76 kB) |
+| 2026-11-02 20:29 | Backend Django Test Runner | `python manage.py test` | **PASS (138/138)** | Ran 138 tests in 46.807s; 0 failures, 0 errors. Users, Tasks, Scheduler, AI Service, and Assistant pass |
 | 2026-11-02 19:44 | Django Collectstatic Check | `python manage.py collectstatic --dry-run` | **PASS** | 152 static files successfully collected to `backend/staticfiles` |
 | 2026-11-02 19:49 | Frontend Vitest Test Runner | `npm test` (`vitest run`) | **PASS (35/35)** | 4 test suites passed: `voiceMessageBuilder` (5), `notificationService` (13), `voiceService` (12), `ReminderContext.integration` (5) |
 | 2026-11-02 19:49 | Frontend Vite Production Build | `npm run build` (`vite build`) | **PASS** | 122 modules transformed in 1.42s; `dist/assets/index-C6SH45wB.js` (292.49 kB) |

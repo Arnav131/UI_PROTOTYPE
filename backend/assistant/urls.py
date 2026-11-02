@@ -1,7 +1,14 @@
-"""Assistant URLs — minimal for Phase 1, expanded in Phase 4."""
-
 from django.urls import path
+from .views import (
+    ChatEndpointView,
+    SessionListCreateView,
+    SessionDetailView,
+    ClearChatView,
+)
 
 urlpatterns = [
-    # Chat endpoint will be added in Phase 4
+    path('chat/', ChatEndpointView.as_view(), name='assistant-chat'),
+    path('sessions/', SessionListCreateView.as_view(), name='assistant-sessions'),
+    path('sessions/<uuid:session_id>/', SessionDetailView.as_view(), name='assistant-session-detail'),
+    path('clear/', ClearChatView.as_view(), name='assistant-clear'),
 ]

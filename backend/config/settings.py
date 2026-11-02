@@ -216,9 +216,11 @@ CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
 CORS_ALLOW_CREDENTIALS = True
 
 
-# ============ Gemini API ============
+# ============ AI Assistant API (Groq LPU / Gemini Fallback) ============
 
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
+GROQ_API_KEY = os.getenv('GROQ_API_KEY') or os.getenv('GROCQ_API_KEY', '')
+GROQ_MODEL = os.getenv('GROQ_MODEL', 'qwen/qwen3.8-27b')
 
 
 # ============ Logging ============
