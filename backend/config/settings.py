@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from datetime import timedelta
 
+import dj_database_url
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 
@@ -50,7 +51,12 @@ if raw_allowed_hosts:
 elif DEBUG:
     ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver']
 else:
-    ALLOWED_HOSTS = []
+    ALLOWED_HOSTS = ['.onrender.com', 'localhost', '127.0.0.1']
+
+# Automatically append Render external hostname if provided by environment
+RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 # HTTPS & Cookie Security Settings
 # In production, cookies default to secure. Redirection/HSTS default to False/0 to avoid breaking environments
@@ -62,7 +68,7 @@ SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0'))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv('SECURE_HSTS_INCLUDE_SUBDOMAINS', 'False').lower() in ('true', '1', 'yes')
 SECURE_HSTS_PRELOAD = os.getenv('SECURE_HSTS_PRELOAD', 'False').lower() in ('true', '1', 'yes')
 
-if os.getenv('SECURE_PROXY_SSL_HEADER', 'False').lower() in ('true', '1', 'yes'):
+if os.getenv('SECURE_PROXY_SSL_HEADER', 'False').lower() in ('true', '1', 'yes') or os.getenv('RENDER'):
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
@@ -94,6 +100,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -126,10 +133,20 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 
 # Database
-# Use PostgreSQL if configured, otherwise fall back to SQLite for quick dev
+# Supports DATABASE_URL (Render PostgreSQL), DB_NAME/DB_USER, or falls back to SQLite for local dev
 
+DATABASE_URL = os.getenv('DATABASE_URL')
 DB_NAME = os.getenv('DB_NAME')
-if DB_NAME and os.getenv('DB_USER'):
+
+if DATABASE_URL:
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=DATABASE_URL,
+            conn_max_age=600,
+            conn_health_checks=True,
+        )
+    }
+elif DB_NAME and os.getenv('DB_USER'):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -167,10 +184,12 @@ USE_I18N = True
 USE_TZ = True
 
 
-# Static files
+# Static files (CSS, JavaScript, Images)
+# WhiteNoise compressed storage for high-efficiency production serving
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 # Default primary key field type
 
@@ -212,7 +231,17 @@ SIMPLE_JWT = {
 
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
 
-CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
+raw_cors = os.getenv('CORS_ALLOWED_ORIGINS', '')
+if raw_cors:
+    CORS_ALLOWED_ORIGINS = [o.strip() for o in raw_cors.split(',') if o.strip()]
+else:
+    CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
+
+# Allow any Render.com preview and production origin
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.onrender\.com$",
+    r"^http://localhost:\d+$",
+]
 CORS_ALLOW_CREDENTIALS = True
 
 

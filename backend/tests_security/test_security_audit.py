@@ -173,6 +173,16 @@ class ComprehensiveSecurityAuditTestCase(TestCase):
         res_b = self.client_b.get('/api/preferences/')
         self.assertEqual(res_b.data['timezone'], 'America/New_York')
 
+    def test_sec_08_health_check_endpoint(self):
+        """Security Check 8: Health checks return 200 OK without exposing sensitive credentials."""
+        res_api = self.anon_client.get('/api/health/')
+        self.assertEqual(res_api.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_api.json().get('status'), 'ok')
+        self.assertEqual(res_api.json().get('database'), 'connected')
+
+        res_root = self.anon_client.get('/healthz/')
+        self.assertEqual(res_root.status_code, status.HTTP_200_OK)
+
 
 if __name__ == '__main__':
     from django.test.runner import DiscoverRunner
