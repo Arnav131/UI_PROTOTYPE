@@ -11,7 +11,9 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    if (import.meta.env.DEV) {
+    if (typeof window !== "undefined" && typeof window.__REPORT_ERROR__ === "function") {
+      window.__REPORT_ERROR__(error, info);
+    } else if (import.meta.env.DEV) {
       console.error("Uncaught UI error:", error, info);
     }
   }

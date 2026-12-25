@@ -1,0 +1,53 @@
+name: Daily Maintenance Jobs
+
+on:
+  schedule:
+    # Runs daily at 03:00 UTC to prune expired JWT blacklist tokens (free Render alternative to Cron)
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  flush-expired-tokens:
+    name: Flush Expired JWT Tokens
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Check if DATABASE_URL secret is configured
+        id: check-secret
+        env:
+          DB_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "DATABASE_URL secret is not set yet; skipping maintenance run."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout Code
+        if: steps.check-secret.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        if: steps.check-secret.outputs.configured == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Install Dependencies
+        if: steps.check-secret.outputs.configured == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Run flushexpiredtokens
+        if: steps.check-secret.outputs.configured == 'true'
+        env:
+          DEBUG: "False"
+          SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SKIP_DOTENV: "1"
+        run: python manage.py flushexpiredtokens
