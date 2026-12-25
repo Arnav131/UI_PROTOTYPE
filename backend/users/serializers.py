@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from zoneinfo import available_timezones
 from rest_framework import serializers
-from .models import UserPreferences
+from .models import UserPreferences, UserFeedback
 
 VALID_TIMEZONES = available_timezones()
 
@@ -139,3 +139,20 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 class AccountDeleteSerializer(serializers.Serializer):
     """Requires current password confirmation before deleting account."""
     password = serializers.CharField(write_only=True, required=True)
+
+
+class UserFeedbackSerializer(serializers.ModelSerializer):
+    """Serializer for in-app beta feedback submission."""
+    message = serializers.CharField(min_length=3, max_length=2000)
+    page = serializers.CharField(max_length=120, required=False, allow_blank=True, default='')
+
+    class Meta:
+        model = UserFeedback
+        fields = ('id', 'category', 'message', 'page', 'created_at')
+        read_only_fields = ('id', 'created_at')
+
+    def validate_message(self, value):
+        cleaned = (value or '').strip()
+        if len(cleaned) < 3:
+            raise serializers.ValidationError('Please enter at least 3 characters.')
+        return cleaned

@@ -81,6 +81,11 @@ export async function deleteAccount(password) {
   return res.data;
 }
 
+export async function submitFeedback({ category, message, page }) {
+  const res = await client.post("/auth/feedback/", { category, message, page });
+  return res.data;
+}
+
 export function isAuthenticated() {
   return !!localStorage.getItem("access_token");
 }

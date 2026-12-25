@@ -6,12 +6,16 @@
  * and NotificationToast for in-app reminder delivery.
  */
 
+import { useState, useEffect } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { ReminderProvider } from "../../context/ReminderContext.jsx";
+import { getTasks } from "../../api/tasks.js";
 import LiveClock from "../tools/LiveClock.jsx";
 import YearCountdown from "../tools/YearCountdown.jsx";
 import NotificationToast from "../NotificationToast.jsx";
+import FeedbackModal from "../FeedbackModal.jsx";
+import OnboardingModal from "../OnboardingModal.jsx";
 
 const PRIMARY_NAV_ITEMS = [
   { to: "/", icon: "fire", label: "Dashboard" },
@@ -29,6 +33,29 @@ const SECONDARY_NAV_ITEMS = [
 export default function MainLayout() {
   const { user, logoutUser } = useAuth();
   const navigate = useNavigate();
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const key = `onboarding_done_${user.id}`;
+    if (localStorage.getItem(key)) return;
+    getTasks()
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data.results || [];
+        if (list.length === 0) {
+          setShowOnboarding(true);
+        } else {
+          localStorage.setItem(key, "1");
+        }
+      })
+      .catch(() => {});
+  }, [user?.id]);
+
+  const closeOnboarding = () => {
+    if (user?.id) localStorage.setItem(`onboarding_done_${user.id}`, "1");
+    setShowOnboarding(false);
+  };
 
   const handleLogout = async () => {
     await logoutUser();
@@ -104,6 +131,24 @@ export default function MainLayout() {
             </div>
           </nav>
 
+          <button
+            type="button"
+            className="sidebar-link"
+            onClick={() => setShowFeedback(true)}
+            style={{
+              background: "transparent",
+              border: "none",
+              width: "100%",
+              cursor: "pointer",
+              marginBottom: "0.35rem",
+              textAlign: "left",
+            }}
+            title="Send feedback"
+          >
+            <img src="/assets/icons/edit.png" className="px" alt="" />
+            <span>Feedback</span>
+          </button>
+
           <div className="sidebar-footer">
             <div className="sidebar-user">
               <div className="sidebar-avatar">
@@ -137,6 +182,9 @@ export default function MainLayout() {
 
         {/* Global notification toasts — positioned fixed */}
         <NotificationToast />
+
+        <FeedbackModal open={showFeedback} onClose={() => setShowFeedback(false)} />
+        <OnboardingModal open={showOnboarding} onClose={closeOnboarding} />
       </div>
     </ReminderProvider>
   );

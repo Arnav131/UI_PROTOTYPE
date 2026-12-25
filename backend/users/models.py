@@ -63,3 +63,29 @@ class UserPreferences(models.Model):
 
     def __str__(self):
         return f'Preferences for {self.user.username}'
+
+
+class UserFeedback(models.Model):
+    """Lightweight in-app beta feedback submitted by authenticated users."""
+
+    CATEGORY_CHOICES = [
+        ('bug', 'Bug Report'),
+        ('idea', 'Feature Idea'),
+        ('other', 'Other'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='feedback_entries',
+    )
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='idea')
+    message = models.TextField(max_length=2000)
+    page = models.CharField(max_length=120, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'[{self.category}] {self.user.username}: {self.message[:40]}'

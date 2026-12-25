@@ -23,9 +23,10 @@ from .serializers import (
     PasswordResetRequestSerializer,
     PasswordResetConfirmSerializer,
     AccountDeleteSerializer,
+    UserFeedbackSerializer,
 )
 from .models import UserPreferences
-from .throttles import LoginRateThrottle, RegisterRateThrottle, PasswordResetRateThrottle
+from .throttles import LoginRateThrottle, RegisterRateThrottle, PasswordResetRateThrottle, AIChatRateThrottle
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -268,3 +269,21 @@ class AccountDeleteView(APIView):
         with transaction.atomic():
             user.delete()
         return Response({'message': 'Account and all associated data deleted.'}, status=status.HTTP_200_OK)
+
+
+class UserFeedbackView(APIView):
+    """POST /api/auth/feedback/ - Submit in-app beta feedback (stored for admin review)."""
+    permission_classes = (permissions.IsAuthenticated,)
+    throttle_classes = [AIChatRateThrottle]
+
+    def post(self, request):
+        serializer = UserFeedbackSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        entry = serializer.save(user=request.user)
+        return Response(
+            {
+                'message': 'Thanks for your feedback!',
+                'feedback': UserFeedbackSerializer(entry).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
