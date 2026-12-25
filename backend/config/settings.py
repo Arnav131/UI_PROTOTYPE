@@ -51,7 +51,7 @@ if raw_allowed_hosts:
 elif DEBUG:
     ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver']
 else:
-    ALLOWED_HOSTS = ['.onrender.com', 'localhost', '127.0.0.1']
+    ALLOWED_HOSTS = ['.onrender.com']
 
 # Automatically append Render external hostname if provided by environment
 RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME')
@@ -142,7 +142,7 @@ if DATABASE_URL:
     DATABASES = {
         'default': dj_database_url.config(
             default=DATABASE_URL,
-            conn_max_age=600,
+            conn_max_age=60,
             conn_health_checks=True,
         )
     }
@@ -196,8 +196,28 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
+# Caching (Redis in production when REDIS_URL is set, LocMemCache fallback for local dev)
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
+if REDIS_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+            'TIMEOUT': 300,
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'productivy-local-cache',
+        }
+    }
+
+
 AUTH_THROTTLE_LOGIN_RATE = os.getenv('AUTH_THROTTLE_LOGIN_RATE', '5/minute')
 AUTH_THROTTLE_REGISTER_RATE = os.getenv('AUTH_THROTTLE_REGISTER_RATE', '10/minute')
+AI_THROTTLE_CHAT_RATE = os.getenv('AI_THROTTLE_CHAT_RATE', '20/minute')
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -212,6 +232,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'login': AUTH_THROTTLE_LOGIN_RATE,
         'register': AUTH_THROTTLE_REGISTER_RATE,
+        'ai_chat': AI_THROTTLE_CHAT_RATE,
     },
 }
 
@@ -237,19 +258,25 @@ if raw_cors:
 else:
     CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
 
-# Allow any Render.com preview and production origin
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://.*\.onrender\.com$",
-    r"^http://localhost:\d+$",
-]
+raw_cors_regex = os.getenv('CORS_ALLOWED_ORIGIN_REGEXES', '')
+if raw_cors_regex:
+    CORS_ALLOWED_ORIGIN_REGEXES = [r.strip() for r in raw_cors_regex.split(',') if r.strip()]
+elif DEBUG:
+    CORS_ALLOWED_ORIGIN_REGEXES = [
+        r"^http://localhost:\d+$",
+        r"^http://127\.0\.0\.1:\d+$",
+    ]
+else:
+    CORS_ALLOWED_ORIGIN_REGEXES = []
+
 CORS_ALLOW_CREDENTIALS = True
 
 
-# ============ AI Assistant API (Groq LPU / Gemini Fallback) ============
+# ============ AI Assistant API (Groq LPU / Optional) ============
 
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
 GROQ_API_KEY = os.getenv('GROQ_API_KEY') or os.getenv('GROCQ_API_KEY', '')
-GROQ_MODEL = os.getenv('GROQ_MODEL', 'qwen/qwen3.8-27b')
+GROQ_MODEL = os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')
 
 
 # ============ Logging ============

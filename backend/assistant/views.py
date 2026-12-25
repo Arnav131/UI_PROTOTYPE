@@ -1,9 +1,11 @@
 import logging
+import uuid
 from django.shortcuts import get_object_or_404
 from rest_framework import views, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from users.throttles import AIChatRateThrottle
 from .models import ConversationSession, ChatMessage
 from .serializers import (
     ChatMessageSerializer,
@@ -23,6 +25,7 @@ class ChatEndpointView(views.APIView):
     Executes tool calling for task creation, scheduling queries, and conflict resolution.
     """
     permission_classes = [IsAuthenticated]
+    throttle_classes = [AIChatRateThrottle]
 
     def post(self, request):
         serializer = ChatRequestSerializer(data=request.data)
@@ -41,8 +44,9 @@ class ChatEndpointView(views.APIView):
         else:
             session = ConversationSession.objects.create(user=request.user)
 
-        # Retrieve message history for context
-        prior_messages = session.messages.order_by('created_at')[:20]
+        # Retrieve the NEWEST 20 messages for context, ordered chronologically
+        prior_messages = list(session.messages.order_by('-created_at')[:20])
+        prior_messages.reverse()
         history = []
         for m in prior_messages:
             role = "user" if m.sender == ChatMessage.Sender.USER else "assistant"
@@ -99,7 +103,13 @@ class SessionListCreateView(views.APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request):
-        title = request.data.get('title', 'New Conversation').strip() or 'New Conversation'
+        raw_title = request.data.get('title')
+        if raw_title is None:
+            title = 'New Conversation'
+        elif not isinstance(raw_title, str):
+            return Response({'title': ['Title must be a string.']}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            title = raw_title.strip()[:255] or 'New Conversation'
         session = ConversationSession.objects.create(user=request.user, title=title)
         return Response(ConversationSessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
@@ -131,6 +141,10 @@ class ClearChatView(views.APIView):
     def post(self, request):
         session_id = request.data.get('session_id')
         if session_id:
+            try:
+                uuid.UUID(str(session_id))
+            except (ValueError, TypeError):
+                return Response({'session_id': ['Invalid session UUID.']}, status=status.HTTP_400_BAD_REQUEST)
             session = get_object_or_404(ConversationSession, id=session_id, user=request.user)
             session.messages.all().delete()
             return Response({'message': 'Conversation history cleared.'}, status=status.HTTP_200_OK)

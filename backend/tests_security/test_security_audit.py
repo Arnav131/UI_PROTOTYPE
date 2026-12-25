@@ -66,11 +66,15 @@ class ComprehensiveSecurityAuditTestCase(TestCase):
                 'username': f'test_{weak[:5]}',
                 'email': f'{weak[:5]}@example.com',
                 'password': weak,
-                'password2': weak,
+                'password_confirm': weak,
             }, format='json')
             self.assertEqual(
                 res.status_code, status.HTTP_400_BAD_REQUEST,
                 f"Password '{weak}' should have been rejected by AUTH_PASSWORD_VALIDATORS!"
+            )
+            self.assertIn(
+                'password', res.data,
+                f"Expected password validation error for '{weak}', got: {res.data}"
             )
 
     def test_sec_02_task_idor_isolation(self):

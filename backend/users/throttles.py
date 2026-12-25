@@ -10,7 +10,7 @@ DRF built-in throttles are application-level safeguards against brute force,
 not a complete DDoS defence.
 """
 
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.settings import api_settings
 
 
@@ -31,6 +31,17 @@ class RegisterRateThrottle(AnonRateThrottle):
     Throttles by client IP.
     """
     scope = 'register'
+
+    def get_rate(self):
+        return api_settings.DEFAULT_THROTTLE_RATES.get(self.scope)
+
+
+class AIChatRateThrottle(UserRateThrottle):
+    """
+    Rate limit for AI Assistant chat requests (/api/assistant/chat/).
+    Protects external LLM quotas from abuse.
+    """
+    scope = 'ai_chat'
 
     def get_rate(self):
         return api_settings.DEFAULT_THROTTLE_RATES.get(self.scope)

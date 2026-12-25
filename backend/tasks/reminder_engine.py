@@ -27,6 +27,8 @@ User Isolation:
 import logging
 from datetime import timedelta
 
+from django.db import connection, models, transaction
+
 from .models import Task
 from .time_provider import TimeProvider, RealTimeProvider
 
@@ -104,21 +106,20 @@ class ReminderEngine:
         now = self.time_provider.now()
         logger.info('[ReminderEngine] Checking due tasks for user=%s at %s', user.username, now.isoformat())
 
+        events = []
         try:
-            due_tasks = self._query_eligible_tasks(user, now)
+            with transaction.atomic():
+                due_tasks = list(self._query_eligible_tasks(user, now))
+                for task in due_tasks:
+                    try:
+                        event = self._process_task(task, now)
+                        if event:
+                            events.append(event)
+                    except Exception:
+                        logger.exception('[ReminderEngine] Error processing task %s', task.id)
         except Exception:
             logger.exception('[ReminderEngine] Error querying eligible tasks')
             return []
-
-        events = []
-        for task in due_tasks:
-            try:
-                event = self._process_task(task, now)
-                if event:
-                    events.append(event)
-            except Exception:
-                logger.exception('[ReminderEngine] Error processing task %s', task.id)
-                # Continue processing other tasks — one failure must not block others
 
         if not events:
             logger.info('[ReminderEngine] No due tasks')
@@ -138,7 +139,7 @@ class ReminderEngine:
         - scheduled_start is <= now (i.e., time has arrived or passed)
         - NOT already reminded for this occurrence
         """
-        return Task.objects.filter(
+        qs = Task.objects.filter(
             user=user,
             status__in=self.ELIGIBLE_STATUSES,
             scheduled_start__isnull=False,
@@ -148,7 +149,11 @@ class ReminderEngine:
             # A task's last_reminded_at >= its scheduled_start means a reminder was
             # already emitted for this particular schedule.
             last_reminded_at__gte=models.F('scheduled_start'),
-        ).select_related()  # Avoid N+1 if we ever add relations
+        )
+        # Prevent duplicate reminders when two browser tabs poll simultaneously on Postgres
+        if connection.features.has_select_for_update:
+            qs = qs.select_for_update(skip_locked=connection.features.has_select_for_update_skip_locked)
+        return qs
 
     def _process_task(self, task, now):
         """
@@ -181,7 +186,3 @@ class ReminderEngine:
             task_title=task.title,
             scheduled_time=task.scheduled_start,
         )
-
-
-# Import models.F for the exclude query
-from django.db import models

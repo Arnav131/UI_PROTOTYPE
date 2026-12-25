@@ -30,9 +30,9 @@ class GoalTaskSummarySerializer(serializers.ModelSerializer):
 
 class GoalSerializer(serializers.ModelSerializer):
     """Full serializer for Goal CRUD and nested task progress."""
-    task_count = serializers.IntegerField(read_only=True)
-    completed_task_count = serializers.IntegerField(read_only=True)
-    progress_percent = serializers.IntegerField(read_only=True)
+    task_count = serializers.SerializerMethodField()
+    completed_task_count = serializers.SerializerMethodField()
+    progress_percent = serializers.SerializerMethodField()
     tasks = GoalTaskSummarySerializer(many=True, read_only=True)
 
     class Meta:
@@ -59,6 +59,22 @@ class GoalSerializer(serializers.ModelSerializer):
             'progress_percent',
             'tasks',
         ]
+
+    def get_task_count(self, obj):
+        if hasattr(obj, 'annotated_task_count'):
+            return obj.annotated_task_count
+        return obj.task_count
+
+    def get_completed_task_count(self, obj):
+        if hasattr(obj, 'annotated_completed_count'):
+            return obj.annotated_completed_count
+        return obj.completed_task_count
+
+    def get_progress_percent(self, obj):
+        total = self.get_task_count(obj)
+        if total == 0:
+            return 0
+        return round((self.get_completed_task_count(obj) / total) * 100)
 
     def to_internal_value(self, data):
         if hasattr(data, 'copy'):

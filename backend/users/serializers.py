@@ -1,8 +1,12 @@
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from zoneinfo import available_timezones
 from rest_framework import serializers
 from .models import UserPreferences
+
+VALID_TIMEZONES = available_timezones()
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
@@ -32,16 +36,23 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    def validate_email(self, value):
+        cleaned = (value or '').strip().lower()
+        if cleaned and User.objects.filter(email__iexact=cleaned).exists():
+            raise serializers.ValidationError('An account with this email already exists.')
+        return cleaned
+
     def create(self, validated_data):
-        user = User.objects.create_user(
-            username=validated_data['username'],
-            email=validated_data.get('email', ''),
-            password=validated_data['password'],
-            first_name=validated_data.get('first_name', ''),
-            last_name=validated_data.get('last_name', ''),
-        )
-        # Create default preferences for the new user
-        UserPreferences.objects.create(user=user)
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=validated_data['username'],
+                email=validated_data.get('email', ''),
+                password=validated_data['password'],
+                first_name=validated_data.get('first_name', ''),
+                last_name=validated_data.get('last_name', ''),
+            )
+            # Create default preferences for the new user
+            UserPreferences.objects.create(user=user)
         return user
 
 
@@ -56,6 +67,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
 class UserPreferencesSerializer(serializers.ModelSerializer):
     """Serializer for user preferences."""
+    default_task_duration = serializers.IntegerField(min_value=5, max_value=480, required=False)
+    buffer_minutes = serializers.IntegerField(min_value=0, max_value=60, required=False)
 
     class Meta:
         model = UserPreferences
@@ -66,6 +79,21 @@ class UserPreferencesSerializer(serializers.ModelSerializer):
             'sleep_start',
             'sleep_end',
             'default_task_duration',
+            'buffer_minutes',
             'auto_reschedule',
             'assistant_tone',
         )
+
+    def validate_timezone(self, value):
+        if value not in VALID_TIMEZONES:
+            raise serializers.ValidationError(f'Unknown timezone "{value}". Use a valid IANA timezone.')
+        return value
+
+    def validate(self, attrs):
+        work_start = attrs.get('preferred_work_start', self.instance.preferred_work_start if self.instance else None)
+        work_end = attrs.get('preferred_work_end', self.instance.preferred_work_end if self.instance else None)
+        if work_start and work_end and work_end <= work_start:
+            raise serializers.ValidationError({
+                'preferred_work_end': 'Work end time must be after work start time.'
+            })
+        return attrs

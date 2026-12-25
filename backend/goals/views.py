@@ -1,4 +1,5 @@
 import logging
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -30,8 +31,20 @@ class GoalViewSet(viewsets.ModelViewSet):
     lookup_field = 'id'
 
     def get_queryset(self):
-        """CRITICAL: Enforce strict user isolation."""
-        qs = Goal.objects.filter(user=self.request.user).prefetch_related('tasks')
+        """CRITICAL: Enforce strict user isolation and eliminate N+1 goal counts."""
+        qs = (
+            Goal.objects.filter(user=self.request.user)
+            .prefetch_related('tasks')
+            .annotate(
+                annotated_task_count=Count('tasks', distinct=True),
+                annotated_completed_count=Count(
+                    'tasks',
+                    filter=Q(tasks__status=Task.Status.COMPLETED),
+                    distinct=True,
+                ),
+            )
+            .order_by('-created_at')
+        )
         status_param = self.request.query_params.get('status')
         if status_param and status_param.upper() in [Goal.Status.ACTIVE, Goal.Status.COMPLETED, Goal.Status.PAUSED]:
             qs = qs.filter(status=status_param.upper())
@@ -64,8 +77,8 @@ class GoalViewSet(viewsets.ModelViewSet):
         task.goal = goal
         task.save(update_fields=['goal', 'updated_at'])
 
-        # Refresh goal to ensure updated task relations
-        goal.refresh_from_db()
+        # Re-fetch via get_object() so annotated counts reflect the update
+        goal = self.get_object()
         return Response(GoalSerializer(goal).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
@@ -85,7 +98,7 @@ class GoalViewSet(viewsets.ModelViewSet):
             task.goal = None
             task.save(update_fields=['goal', 'updated_at'])
 
-        goal.refresh_from_db()
+        goal = self.get_object()
         return Response(GoalSerializer(goal).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])

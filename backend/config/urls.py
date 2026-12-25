@@ -3,10 +3,13 @@ Root URL configuration.
 All API endpoints are namespaced under /api/.
 """
 
+import logging
 from django.contrib import admin
 from django.urls import path, include
 from django.http import JsonResponse
 from django.db import connection
+
+logger = logging.getLogger(__name__)
 
 
 def health_check(request):
@@ -14,11 +17,11 @@ def health_check(request):
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
-    except Exception as e:
+    except Exception:
+        logger.exception("Health check database probe failed")
         return JsonResponse({
             "status": "degraded",
-            "database": "error",
-            "detail": str(e),
+            "database": "unavailable",
         }, status=503)
 
     return JsonResponse({
