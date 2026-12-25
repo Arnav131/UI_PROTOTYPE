@@ -12,13 +12,11 @@ import {
   deleteChatSession,
   clearChat,
 } from "../api/assistant.js";
-import { applyScheduleProposal } from "../api/schedule.js";
 
 const QUICK_PROMPTS = [
-  "📅 What tasks do I have today?",
-  "⚡ Suggest an optimal 45 min focus slot",
-  "➕ Create a high priority task: Review sprint deliverables (45 min)",
-  "⚠️ Check if my schedule has any overlapping conflicts",
+  "What are my top priority tasks right now?",
+  "Add a high priority task: Review sprint deliverables (45 min)",
+  "Show tasks I still need to finish",
 ];
 
 export default function AssistantPage() {
@@ -29,8 +27,6 @@ export default function AssistantPage() {
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [appliedProposals, setAppliedProposals] = useState({});
-  const [applyingProposal, setApplyingProposal] = useState(null);
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -205,36 +201,10 @@ export default function AssistantPage() {
     window.speechSynthesis.speak(utterance);
   };
 
-  // Handle interactive proposal approval from card
-  const handleApproveProposal = async (proposal) => {
-    const propKey = `${proposal.task_id}-${proposal.proposed_start}`;
-    setApplyingProposal(propKey);
-    try {
-      await applyScheduleProposal({
-        task_id: proposal.task_id,
-        proposed_start: proposal.proposed_start,
-        proposed_end: proposal.proposed_end,
-        reschedules: proposal.reschedules || [],
-      });
-      setAppliedProposals((prev) => ({ ...prev, [propKey]: true }));
-    } catch (err) {
-      console.error("Failed to apply schedule proposal:", err);
-      alert("Failed to confirm schedule proposal. Please check for conflicting locked tasks.");
-    } finally {
-      setApplyingProposal(null);
-    }
-  };
-
   const formatDateTime = (isoString) => {
     if (!isoString) return "";
     const dt = new Date(isoString);
     return dt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true });
-  };
-
-  const formatDateLabel = (isoString) => {
-    if (!isoString) return "";
-    const dt = new Date(isoString);
-    return dt.toLocaleDateString([], { month: "short", day: "numeric", weekday: "short" });
   };
 
   return (
@@ -367,10 +337,10 @@ export default function AssistantPage() {
                 🤖
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: 16, color: "var(--text)" }}>AI Productivity Assistant</h3>
-                <div style={{ fontSize: 12, color: "var(--green)", display: "flex", alignItems: "center", gap: 6 }}>
+                <h3 style={{ margin: 0, fontSize: 16, color: "var(--text)" }}>Assistant (Optional)</h3>
+                <div style={{ fontSize: 12, color: "var(--text-dim)", display: "flex", alignItems: "center", gap: 6 }}>
                   <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--green)", display: "inline-block" }}></span>
-                  Online • Groq LPU Fast Inference
+                  Quick task capture & Q&A — use Auto-Plan Day for scheduling
                 </div>
               </div>
             </div>
@@ -417,9 +387,9 @@ export default function AssistantPage() {
             {messages.length === 0 && (
               <div style={{ textAlign: "center", margin: "auto", maxWidth: 540, padding: 20 }}>
                 <div style={{ fontSize: 42, marginBottom: 12 }}>✨</div>
-                <h3 style={{ color: "var(--text)", margin: "0 0 8px 0" }}>How can I organize your day?</h3>
+                <h3 style={{ color: "var(--text)", margin: "0 0 8px 0" }}>Need a quick hand with your tasks?</h3>
                 <p style={{ color: "var(--text-dim)", fontSize: 14, lineHeight: 1.5, margin: "0 0 24px 0" }}>
-                  I can automatically schedule tasks, find conflict-free time slots, adjust deadlines, and optimize your focus time.
+                  Ask questions or quickly add tasks by text. Time-blocking and priority ordering happen instantly without AI on the Tasks and Schedule pages.
                 </p>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -534,97 +504,6 @@ export default function AssistantPage() {
                       )}
                     </div>
 
-                    {/* Interactive Schedule Proposal Cards */}
-                    {!isUser && msg.proposals && msg.proposals.length > 0 && (
-                      <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-                        {msg.proposals.map((prop, propIdx) => {
-                          const propKey = `${prop.task_id}-${prop.proposed_start}`;
-                          const isApplied = appliedProposals[propKey];
-                          const isApplying = applyingProposal === propKey;
-
-                          return (
-                            <div
-                              key={propIdx}
-                              className="glass"
-                              style={{
-                                padding: "14px 16px",
-                                borderRadius: "var(--radius-sm)",
-                                border: "1px solid rgba(255, 209, 102, 0.4)",
-                                background: "rgba(255, 209, 102, 0.06)",
-                              }}
-                            >
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                                <span style={{ fontSize: 12, color: "var(--yellow)", fontWeight: 600 }}>
-                                  📅 PROPOSED SCHEDULE SLOT
-                                </span>
-                                {prop.has_conflicts && (
-                                  <span style={{ fontSize: 11, color: "var(--accent)" }}>
-                                    ⚠️ Moves {prop.reschedules?.length || 0} flexible task(s)
-                                  </span>
-                                )}
-                              </div>
-
-                              <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)", marginBottom: 4 }}>
-                                {prop.task_title || "Task"}
-                              </div>
-
-                              <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 10 }}>
-                                ⏰ {formatDateLabel(prop.proposed_start)}: {formatDateTime(prop.proposed_start)} – {formatDateTime(prop.proposed_end)}
-                              </div>
-
-                              {prop.reschedules && prop.reschedules.length > 0 && (
-                                <div
-                                  style={{
-                                    fontSize: 12,
-                                    color: "var(--text-dim)",
-                                    background: "rgba(0, 0, 0, 0.2)",
-                                    padding: "6px 10px",
-                                    borderRadius: 6,
-                                    marginBottom: 10,
-                                  }}
-                                >
-                                  <strong>Conflict Resolution:</strong>
-                                  {prop.reschedules.map((r, rIdx) => (
-                                    <div key={rIdx} style={{ marginTop: 2 }}>
-                                      • Reschedule "{r.title}" to {formatDateTime(r.new_start || r.proposed_start)}
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                                {isApplied ? (
-                                  <div
-                                    style={{
-                                      fontSize: 13,
-                                      color: "var(--green)",
-                                      fontWeight: 600,
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: 6,
-                                    }}
-                                  >
-                                    <span>✅</span> Slot Booked & Confirmed!
-                                  </div>
-                                ) : (
-                                  <>
-                                    <button
-                                      onClick={() => handleApproveProposal(prop)}
-                                      disabled={isApplying}
-                                      className="btn btn-primary btn-sm"
-                                      style={{ fontSize: 12, padding: "6px 12px" }}
-                                    >
-                                      {isApplying ? "Booking..." : "Approve & Book Slot"}
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
                     {/* Speech / Timestamp Controls */}
                     <div
                       style={{
@@ -691,7 +570,7 @@ export default function AssistantPage() {
                     gap: 8,
                   }}
                 >
-                  <span>Synthesizing schedule & tasks</span>
+                  <span>Thinking</span>
                   <span style={{ display: "inline-flex", gap: 3 }}>
                     <span className="dot-pulse" style={{ animation: "pulse 1.4s infinite", animationDelay: "0s" }}>•</span>
                     <span className="dot-pulse" style={{ animation: "pulse 1.4s infinite", animationDelay: "0.2s" }}>•</span>
@@ -719,7 +598,7 @@ export default function AssistantPage() {
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask assistant to schedule tasks, resolve conflicts, or plan your day..."
+                placeholder="Ask about your tasks or type a new task to add..."
                 disabled={sending}
                 className="input"
                 style={{

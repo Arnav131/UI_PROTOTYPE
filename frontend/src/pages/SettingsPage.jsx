@@ -25,6 +25,7 @@ export default function SettingsPage() {
     preferred_work_start: "09:00:00",
     preferred_work_end: "22:00:00",
     default_task_duration: 60,
+    buffer_minutes: 10,
     auto_reschedule: false,
     assistant_tone: "friendly",
   });
@@ -285,8 +286,37 @@ export default function SettingsPage() {
 
           <div className="settings-row">
             <div className="settings-label">
+              <strong>Break Buffer Between Tasks</strong>
+              <small>Breathing room left between auto-planned tasks on your timeline.</small>
+            </div>
+            <div className="settings-action">
+              <input
+                type="number"
+                min="0"
+                max="60"
+                step="5"
+                value={prefs.buffer_minutes ?? 10}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0));
+                  setPrefs({ ...prefs, buffer_minutes: val });
+                }}
+                style={{
+                  width: "80px",
+                  padding: "0.4rem 0.6rem",
+                  borderRadius: "6px",
+                  background: "rgba(255, 255, 255, 0.08)",
+                  color: "inherit",
+                  border: "1px solid rgba(255, 255, 255, 0.15)",
+                }}
+              />{" "}
+              mins
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-label">
               <strong>Assistant Voice Tone</strong>
-              <small>Personality tone for Gemini conversational responses.</small>
+              <small>Personality tone for the optional Assistant chat.</small>
             </div>
             <div className="settings-action">
               <select

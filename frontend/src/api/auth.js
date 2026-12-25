@@ -23,9 +23,18 @@ export async function login({ username, password }) {
   return res.data;
 }
 
-export function logout() {
-  localStorage.removeItem("access_token");
-  localStorage.removeItem("refresh_token");
+export async function logout() {
+  const refresh = localStorage.getItem("refresh_token");
+  try {
+    if (refresh && localStorage.getItem("access_token")) {
+      await client.post("/auth/logout/", { refresh });
+    }
+  } catch {
+    // Always clear client tokens even if server blacklist call fails/expires
+  } finally {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+  }
 }
 
 export async function getProfile() {

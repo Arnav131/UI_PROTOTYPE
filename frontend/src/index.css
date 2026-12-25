@@ -213,9 +213,68 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 .main-topbar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
   padding: 16px 24px 0;
+}
+
+.year-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 140, 66, 0.55);
+  background: linear-gradient(135deg, rgba(255, 140, 66, 0.16), rgba(20, 22, 36, 0.78));
+  box-shadow: 0 4px 18px rgba(255, 140, 66, 0.18);
+}
+
+.year-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+.year-bar-units {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.year-bar-unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.year-bar-value {
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff6e5;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
+}
+
+.year-bar-key {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.year-bar-sep {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+  color: rgba(255, 140, 66, 0.65);
+  margin: 0 1px;
 }
 
 .main-body {

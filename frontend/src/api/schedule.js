@@ -33,3 +33,30 @@ export async function applyScheduleProposal(payload) {
   const res = await client.post("/schedule/apply/", payload);
   return res.data;
 }
+
+/**
+ * Deterministically plan a full day of prioritized unscheduled tasks.
+ * Pass { date, buffer_minutes, task_ids, max_tasks, apply: false | true }.
+ */
+export async function planDay(payload = {}) {
+  const res = await client.post("/schedule/plan-day/", payload);
+  return res.data;
+}
+
+/**
+ * Directly book a task into a chosen time slot without proposal ceremony.
+ */
+export async function bookSlot(payload) {
+  const res = await client.post("/schedule/book-slot/", payload);
+  return res.data;
+}
+
+/**
+ * Fetch AI-assisted reschedule options (read-only; user explicitly applies chosen option).
+ */
+export async function aiSuggestReschedule(taskId, dateStr) {
+  const payload = { task_id: taskId };
+  if (dateStr) payload.date = dateStr;
+  const res = await client.post("/schedule/ai-suggest/", payload);
+  return res.data;
+}

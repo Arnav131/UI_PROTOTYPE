@@ -10,15 +10,19 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { ReminderProvider } from "../../context/ReminderContext.jsx";
 import LiveClock from "../tools/LiveClock.jsx";
+import YearCountdown from "../tools/YearCountdown.jsx";
 import NotificationToast from "../NotificationToast.jsx";
 
-const NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { to: "/", icon: "fire", label: "Dashboard" },
   { to: "/tasks", icon: "todo", label: "Tasks" },
-  { to: "/goals", icon: "folder", label: "Goals" },
   { to: "/schedule", icon: "coffee", label: "Schedule" },
-  { to: "/assistant", icon: "star", label: "Assistant" },
-  { to: "/tools", icon: "bolt", label: "Tools" },
+  { to: "/goals", icon: "folder", label: "Goals" },
+];
+
+const SECONDARY_NAV_ITEMS = [
+  { to: "/tools", icon: "play", label: "Tools" },
+  { to: "/assistant", icon: "star", label: "Assistant", hint: "Optional" },
   { to: "/settings", icon: "gear", label: "Settings" },
 ];
 
@@ -26,8 +30,8 @@ export default function MainLayout() {
   const { user, logoutUser } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logoutUser();
+  const handleLogout = async () => {
+    await logoutUser();
     navigate("/login");
   };
 
@@ -42,7 +46,7 @@ export default function MainLayout() {
           </div>
 
           <nav className="sidebar-nav">
-            {NAV_ITEMS.map((item) => (
+            {PRIMARY_NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -59,6 +63,45 @@ export default function MainLayout() {
                 <span>{item.label}</span>
               </NavLink>
             ))}
+
+            <div
+              style={{
+                borderTop: "1px solid rgba(255,255,255,0.08)",
+                margin: "0.75rem 0 0.35rem",
+                paddingTop: "0.5rem",
+              }}
+            >
+              {SECONDARY_NAV_ITEMS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    `sidebar-link${isActive ? " active" : ""}`
+                  }
+                  title={item.hint ? `${item.label} (${item.hint})` : item.label}
+                >
+                  <img
+                    src={`/assets/icons/${item.icon}.png`}
+                    className="px"
+                    alt=""
+                  />
+                  <span>{item.label}</span>
+                  {item.hint && (
+                    <span
+                      style={{
+                        marginLeft: "auto",
+                        fontSize: "0.65rem",
+                        opacity: 0.55,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.04em",
+                      }}
+                    >
+                      {item.hint}
+                    </span>
+                  )}
+                </NavLink>
+              ))}
+            </div>
           </nav>
 
           <div className="sidebar-footer">
@@ -70,7 +113,12 @@ export default function MainLayout() {
                 {user?.first_name || user?.username}
               </span>
             </div>
-            <button className="sidebar-logout" onClick={handleLogout} title="Logout">
+            <button
+              className="sidebar-logout"
+              onClick={handleLogout}
+              title="Logout"
+              aria-label="Logout"
+            >
               <img src="/assets/icons/close.png" className="px" alt="" />
             </button>
           </div>
@@ -79,7 +127,7 @@ export default function MainLayout() {
         {/* Main content */}
         <div className="main-content">
           <header className="main-topbar">
-            <div />
+            <YearCountdown compact />
             <LiveClock />
           </header>
           <main className="main-body">

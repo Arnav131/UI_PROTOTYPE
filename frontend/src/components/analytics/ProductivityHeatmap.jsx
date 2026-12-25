@@ -46,7 +46,11 @@ export default function ProductivityHeatmap({ data = [] }) {
 
   const formatDate = (isoString) => {
     if (!isoString) return "";
-    const d = new Date(isoString);
+    const parts = isoString.split("-").map(Number);
+    const d =
+      parts.length === 3
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date(isoString);
     return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
   };
 
@@ -71,7 +75,7 @@ export default function ProductivityHeatmap({ data = [] }) {
         <div>
           <h3 style={{ margin: 0, fontSize: "16px", color: "var(--text)" }}>Productivity Activity</h3>
           <div style={{ fontSize: "12px", color: "var(--text-dim)", marginTop: "2px" }}>
-            {totalCompletions} tasks completed in the last 90 days
+            {totalCompletions} focus milestones & tasks completed in the last 90 days
           </div>
         </div>
 
@@ -134,7 +138,7 @@ export default function ProductivityHeatmap({ data = [] }) {
         {hoveredCell ? (
           <span>
             <strong>{formatDate(hoveredCell.date)}:</strong> {hoveredCell.count}{" "}
-            {hoveredCell.count === 1 ? "task completed" : "tasks completed"}
+            {hoveredCell.count === 1 ? "focus / task milestone" : "focus & task milestones"}
           </span>
         ) : (
           <span style={{ color: "var(--text-dim)" }}>Hover over any day to see details</span>

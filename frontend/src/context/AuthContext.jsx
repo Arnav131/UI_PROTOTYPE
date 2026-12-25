@@ -45,8 +45,8 @@ export function AuthProvider({ children }) {
     await loadUser();
   };
 
-  const logoutUser = () => {
-    authApi.logout();
+  const logoutUser = async () => {
+    await authApi.logout();
     setUser(null);
   };
 

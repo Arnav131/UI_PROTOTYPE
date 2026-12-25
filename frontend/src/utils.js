@@ -19,6 +19,15 @@ export function formatInZone(date, timeZone, opts) {
 
 export const pad = (n) => String(n).padStart(2, "0");
 
+export function toLocalDateString(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (isNaN(d.getTime())) return "";
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function toLocalDatetimeInputString(isoString) {
   if (!isoString) return "";
   const date = new Date(isoString);

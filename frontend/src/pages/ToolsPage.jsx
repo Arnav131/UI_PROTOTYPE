@@ -4,7 +4,6 @@
 
 import { useState } from "react";
 import PomodoroClock from "../components/tools/PomodoroClock.jsx";
-import YearCountdown from "../components/tools/YearCountdown.jsx";
 import TimerStopwatch from "../components/tools/TimerStopwatch.jsx";
 
 export default function ToolsPage() {
@@ -40,7 +39,6 @@ export default function ToolsPage() {
         {activePanel === "pomodoro" ? (
           <div className="pomodoro-view">
             <PomodoroClock />
-            <YearCountdown />
           </div>
         ) : (
           <TimerStopwatch />

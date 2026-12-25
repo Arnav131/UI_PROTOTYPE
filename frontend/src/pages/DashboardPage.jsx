@@ -6,7 +6,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { getTasks, getAnalyticsSummary } from "../api/tasks.js";
+import { getTasks, getAnalyticsSummary, completeTask } from "../api/tasks.js";
 import ProductivityHeatmap from "../components/analytics/ProductivityHeatmap.jsx";
 
 function getGreeting() {
@@ -21,6 +21,7 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [completingId, setCompletingId] = useState(null);
 
   useEffect(() => {
     loadDashboardData();
@@ -30,7 +31,7 @@ export default function DashboardPage() {
     try {
       setLoading(true);
       const [tasksRes, analyticsRes] = await Promise.allSettled([
-        getTasks(),
+        getTasks({ ordering: "smart" }),
         getAnalyticsSummary(),
       ]);
 
@@ -44,6 +45,19 @@ export default function DashboardPage() {
       console.error("Error loading dashboard data:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCompleteTask = async (task) => {
+    if (completingId) return;
+    setCompletingId(task.id);
+    try {
+      await completeTask(task.id);
+      await loadDashboardData();
+    } catch (err) {
+      console.error("Failed to complete task:", err);
+    } finally {
+      setCompletingId(null);
     }
   };
 
@@ -185,7 +199,7 @@ export default function DashboardPage() {
               Total Focus Hours
             </div>
             <div style={{ fontSize: "12px", color: "var(--text-dim)", marginTop: 6 }}>
-              From completed tasks & sessions
+              From completed tasks
             </div>
           </div>
         </div>
@@ -275,12 +289,22 @@ export default function DashboardPage() {
             <div className="quick-task-list">
               {activeTasks.slice(0, 6).map((task) => (
                 <div key={task.id} className="quick-task-item">
-                  <div
+                  <button
+                    type="button"
                     className="quick-task-check"
-                    style={{ borderColor: priorityColor(task.priority) }}
+                    onClick={() => handleCompleteTask(task)}
+                    disabled={completingId === task.id}
+                    aria-label={`Mark "${task.title}" done`}
+                    title="Mark as done"
+                    style={{
+                      borderColor: priorityColor(task.priority),
+                      background: "transparent",
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
                   >
-                    {task.status === "COMPLETED" && "✓"}
-                  </div>
+                    {completingId === task.id ? "…" : task.status === "COMPLETED" ? "✓" : ""}
+                  </button>
                   <span className="quick-task-title">{task.title}</span>
                   {task.deadline && (
                     <span className="quick-task-deadline">

@@ -1,22 +1,10 @@
 /**
- * ReminderContext — provides a single, global polling loop for reminder checks.
+ * ReminderContext — single global polling loop for due reminders.
  *
- * Architecture:
- *   AuthProvider (user state)
- *       ↓
- *   ReminderProvider (polling loop)
- *       ↓ polls GET /api/tasks/reminders/due/
- *       ↓ processes results via NotificationService
- *       ↓ exposes notifications[] state for in-app display
- *
- * CRITICAL: Only ONE polling loop exists across the entire app.
- * Mounting/unmounting pages does NOT create additional loops.
- * The provider lives inside the authenticated route wrapper.
- *
- * Polling lifecycle:
- * - Starts when user is authenticated and provider mounts
- * - Stops on unmount (logout / navigate to public route)
- * - Exactly one interval at any time
+ * Production hardening:
+ * - Pauses network polling while the browser tab is hidden
+ * - Immediately checks once when the user returns to the tab
+ * - Exponential backoff on consecutive API errors (15s -> 30s -> 60s -> 120s)
  */
 
 import {
@@ -32,17 +20,12 @@ import { processReminder } from "../services/notificationService.js";
 
 const ReminderContext = createContext(null);
 
-/** Default polling interval in ms — configurable */
-const POLL_INTERVAL_MS = 15_000; // 15 seconds
-
-/** How long a toast stays visible (ms) */
+const BASE_POLL_INTERVAL_MS = 15_000;
+const MAX_BACKOFF_MS = 120_000;
 export const TOAST_DURATION_MS = 8_000;
 
 export function ReminderProvider({ children }) {
-  // Active in-app notifications (visible toasts)
   const [notifications, setNotifications] = useState([]);
-
-  // Debug state for development
   const [debugInfo, setDebugInfo] = useState({
     active: false,
     lastCheck: null,
@@ -50,33 +33,22 @@ export function ReminderProvider({ children }) {
     error: null,
   });
 
-  // Ref to track the polling interval — ensures exactly one loop
-  const intervalRef = useRef(null);
-
-  // Ref to prevent React StrictMode double-mount issues
+  const timerRef = useRef(null);
   const mountedRef = useRef(false);
+  const failureCountRef = useRef(0);
 
-  /**
-   * Dismiss a notification by its id.
-   */
   const dismissNotification = useCallback((id) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
-  /**
-   * Dismiss all notifications.
-   */
   const dismissAll = useCallback(() => {
     setNotifications([]);
   }, []);
 
-  /**
-   * Core polling function — called on interval.
-   * Fetches due reminders from backend and processes them.
-   */
   const checkReminders = useCallback(async () => {
     try {
       const data = await getDueReminders();
+      failureCountRef.current = 0;
       const reminders = data.reminders || [];
 
       setDebugInfo((prev) => ({
@@ -88,61 +60,75 @@ export function ReminderProvider({ children }) {
 
       if (reminders.length === 0) return;
 
-      // Process each reminder through NotificationService
       const newNotifications = reminders.map(processReminder);
-
-      // Add to state — backend idempotency prevents duplicates across polls,
-      // but we also deduplicate by task_id in case of UI lifecycle issues
       setNotifications((prev) => {
         const existingIds = new Set(prev.map((n) => n.id));
         const unique = newNotifications.filter((n) => !existingIds.has(n.id));
         return [...prev, ...unique];
       });
     } catch (err) {
-      // API failure must NOT crash the app
+      failureCountRef.current = Math.min(failureCountRef.current + 1, 4);
       setDebugInfo((prev) => ({
         ...prev,
         lastCheck: new Date().toLocaleTimeString(),
         error: err.message || "API error",
       }));
-      // Don't spam console — log once
       if (import.meta.env.DEV) {
         console.warn("[ReminderService] API check failed:", err.message);
       }
     }
   }, []);
 
-  /**
-   * Start/stop polling based on mount lifecycle.
-   * Ensures EXACTLY ONE interval exists.
-   */
   useEffect(() => {
-    // Prevent double-mount in StrictMode
     if (mountedRef.current) return;
     mountedRef.current = true;
 
-    // Run first check immediately
-    checkReminders();
+    const clearScheduled = () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
 
-    // Start interval
-    intervalRef.current = setInterval(checkReminders, POLL_INTERVAL_MS);
+    const scheduleNext = () => {
+      clearScheduled();
+      const delay = Math.min(
+        MAX_BACKOFF_MS,
+        BASE_POLL_INTERVAL_MS * Math.pow(2, failureCountRef.current)
+      );
+      timerRef.current = setTimeout(async () => {
+        if (!mountedRef.current) return;
+        if (document.visibilityState !== "hidden") {
+          await checkReminders();
+        }
+        if (mountedRef.current) {
+          scheduleNext();
+        }
+      }, delay);
+    };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && mountedRef.current) {
+        checkReminders().finally(() => {
+          if (mountedRef.current) scheduleNext();
+        });
+      }
+    };
+
+    checkReminders().finally(() => {
+      if (mountedRef.current) scheduleNext();
+    });
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     setDebugInfo((prev) => ({ ...prev, active: true }));
 
-    // Cleanup — stop polling on unmount
     return () => {
       mountedRef.current = false;
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
+      clearScheduled();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       setDebugInfo((prev) => ({ ...prev, active: false }));
     };
   }, [checkReminders]);
 
-  /**
-   * Auto-dismiss notifications after TOAST_DURATION_MS.
-   */
   useEffect(() => {
     if (notifications.length === 0) return;
 
@@ -171,7 +157,8 @@ export function ReminderProvider({ children }) {
 
 export function useReminders() {
   const ctx = useContext(ReminderContext);
-  if (!ctx)
+  if (!ctx) {
     throw new Error("useReminders must be used within ReminderProvider");
+  }
   return ctx;
 }

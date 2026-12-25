@@ -9,7 +9,13 @@ export async function getTasks(filters = {}) {
   if (filters.status) params.set("status", filters.status);
   if (filters.priority) params.set("priority", filters.priority);
   if (filters.date) params.set("date", filters.date);
-  const res = await client.get(`/tasks/?${params.toString()}`);
+  if (filters.unscheduled !== undefined && filters.unscheduled !== "") {
+    params.set("unscheduled", String(filters.unscheduled));
+  }
+  if (filters.ordering) params.set("ordering", filters.ordering);
+  if (filters.page) params.set("page", String(filters.page));
+  const qs = params.toString();
+  const res = await client.get(qs ? `/tasks/?${qs}` : "/tasks/");
   return res.data;
 }
 
@@ -39,6 +45,11 @@ export async function completeTask(id) {
 
 export async function reopenTask(id) {
   const res = await client.post(`/tasks/${id}/reopen/`);
+  return res.data;
+}
+
+export async function unscheduleTask(id) {
+  const res = await client.post(`/tasks/${id}/unschedule/`);
   return res.data;
 }
 
