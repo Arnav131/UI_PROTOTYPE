@@ -109,6 +109,7 @@ MIDDLEWARE = [
     'users.middleware.UserTimezoneMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'config.middleware.SecurityHeadersMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -217,6 +218,7 @@ else:
 
 AUTH_THROTTLE_LOGIN_RATE = os.getenv('AUTH_THROTTLE_LOGIN_RATE', '5/minute')
 AUTH_THROTTLE_REGISTER_RATE = os.getenv('AUTH_THROTTLE_REGISTER_RATE', '10/minute')
+AUTH_THROTTLE_RESET_RATE = os.getenv('AUTH_THROTTLE_RESET_RATE', '5/minute')
 AI_THROTTLE_CHAT_RATE = os.getenv('AI_THROTTLE_CHAT_RATE', '20/minute')
 
 REST_FRAMEWORK = {
@@ -232,6 +234,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'login': AUTH_THROTTLE_LOGIN_RATE,
         'register': AUTH_THROTTLE_REGISTER_RATE,
+        'password_reset': AUTH_THROTTLE_RESET_RATE,
         'ai_chat': AI_THROTTLE_CHAT_RATE,
     },
 }
@@ -277,6 +280,21 @@ CORS_ALLOW_CREDENTIALS = True
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
 GROQ_API_KEY = os.getenv('GROQ_API_KEY') or os.getenv('GROCQ_API_KEY', '')
 GROQ_MODEL = os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')
+
+
+# ============ Email (SMTP when EMAIL_HOST is set, console fallback otherwise) ============
+
+EMAIL_HOST = os.getenv('EMAIL_HOST', '').strip()
+if EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+    EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+    EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+    EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes')
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'no-reply@productivy.app')
 
 
 # ============ Logging ============

@@ -3,6 +3,7 @@
  */
 
 import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   requestNotificationPermission,
   getNotificationPermission,
@@ -10,6 +11,8 @@ import {
 import { VoiceService } from "../services/voiceService.js";
 import { useReminders } from "../context/ReminderContext.jsx";
 import { getPreferences, updatePreferences } from "../api/preferences.js";
+import { changePassword, exportAccountData, deleteAccount } from "../api/auth.js";
+import { useAuth } from "../context/AuthContext.jsx";
 import { COMMON_ZONES } from "../utils.js";
 
 export default function SettingsPage() {
@@ -31,6 +34,22 @@ export default function SettingsPage() {
   });
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsMsg, setPrefsMsg] = useState("");
+  const { logoutUser } = useAuth();
+  const navigate = useNavigate();
+
+  // Password change & privacy controls
+  const [pwForm, setPwForm] = useState({
+    oldPassword: "",
+    newPassword: "",
+    newPasswordConfirm: "",
+  });
+  const [pwMsg, setPwMsg] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setPermState(getNotificationPermission());
@@ -80,6 +99,62 @@ export default function SettingsPage() {
       setPrefsMsg("❌ Failed to save preferences. Please try again.");
     } finally {
       setSavingPrefs(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwMsg("");
+    setPwSaving(true);
+    try {
+      await changePassword(pwForm);
+      setPwForm({ oldPassword: "", newPassword: "", newPasswordConfirm: "" });
+      setPwMsg("✅ Password updated successfully.");
+    } catch (err) {
+      const data = err.response?.data;
+      const msg =
+        data && typeof data === "object"
+          ? Object.values(data).flat().join(" ")
+          : "Failed to update password.";
+      setPwMsg(`❌ ${msg}`);
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    setExporting(true);
+    try {
+      const data = await exportAccountData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "productivy-data-export.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setPwMsg("❌ Could not export your data. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDeleteAccount = async (e) => {
+    e.preventDefault();
+    setDeleteError("");
+    setDeleting(true);
+    try {
+      await deleteAccount(deletePassword);
+      await logoutUser();
+      navigate("/login");
+    } catch (err) {
+      const msg = err.response?.data?.password?.[0] || "Could not delete account.";
+      setDeleteError(msg);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -344,6 +419,131 @@ export default function SettingsPage() {
           </div>
         </form>
       </div>
+
+      {/* Account Security & Privacy Controls */}
+      <div className="glass card settings-card">
+        <div className="card-title" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+          <span>Account & Privacy</span>
+          <Link to="/privacy" className="card-link" style={{ fontSize: "0.85rem" }}>
+            Privacy Info →
+          </Link>
+        </div>
+
+        {pwMsg && (
+          <div className="inline-notice" role="status" style={{ marginTop: 0, marginBottom: "1rem" }}>
+            <span>{pwMsg}</span>
+            <button type="button" onClick={() => setPwMsg("")} aria-label="Dismiss">✕</button>
+          </div>
+        )}
+
+        <form onSubmit={handleChangePassword} style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginBottom: "1.25rem" }}>
+          <div className="form-row">
+            <input
+              type="password"
+              className="form-input glass-inset"
+              placeholder="Current password"
+              value={pwForm.oldPassword}
+              onChange={(e) => setPwForm({ ...pwForm, oldPassword: e.target.value })}
+              required
+            />
+            <input
+              type="password"
+              className="form-input glass-inset"
+              placeholder="New password (8+ chars)"
+              value={pwForm.newPassword}
+              onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+              minLength={8}
+              required
+            />
+            <input
+              type="password"
+              className="form-input glass-inset"
+              placeholder="Confirm new password"
+              value={pwForm.newPasswordConfirm}
+              onChange={(e) => setPwForm({ ...pwForm, newPasswordConfirm: e.target.value })}
+              minLength={8}
+              required
+            />
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button type="submit" className="btn-secondary btn-sm" disabled={pwSaving}>
+              {pwSaving ? "Updating..." : "Change Password"}
+            </button>
+          </div>
+        </form>
+
+        <div className="settings-row">
+          <div className="settings-label">
+            <strong>Download My Data</strong>
+            <small>Export all your tasks, goals, preferences, and chat history as JSON.</small>
+          </div>
+          <div className="settings-action">
+            <button type="button" className="btn-secondary btn-sm" onClick={handleExportData} disabled={exporting}>
+              {exporting ? "Exporting..." : "Export JSON"}
+            </button>
+          </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-label">
+            <strong style={{ color: "#ff6b6b" }}>Delete Account</strong>
+            <small>Permanently remove your account and all associated data.</small>
+          </div>
+          <div className="settings-action">
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              style={{ borderColor: "rgba(255,107,107,0.5)", color: "#ff6b6b" }}
+              onClick={() => {
+                setDeletePassword("");
+                setDeleteError("");
+                setShowDeleteModal(true);
+              }}
+            >
+              Delete Account
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {showDeleteModal && (
+        <div className="modal-overlay" onClick={() => setShowDeleteModal(false)}>
+          <div className="modal glass" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 style={{ color: "#ff6b6b" }}>Delete Account</h2>
+              <button type="button" className="modal-close" onClick={() => setShowDeleteModal(false)}>✕</button>
+            </div>
+            <p style={{ fontSize: "0.9rem", color: "rgba(255,255,255,0.8)" }}>
+              Enter your current password to permanently delete your account and all data. This cannot be undone.
+            </p>
+            {deleteError && <div className="auth-error">{deleteError}</div>}
+            <form onSubmit={handleDeleteAccount} className="task-form">
+              <input
+                type="password"
+                className="form-input glass-inset"
+                placeholder="Current password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                required
+                autoFocus
+              />
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary" onClick={() => setShowDeleteModal(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  style={{ background: "#ff6b6b", borderColor: "#ff6b6b", color: "#14172a" }}
+                  disabled={deleting}
+                >
+                  {deleting ? "Deleting..." : "Permanently Delete"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Debug Info — dev only */}
       {import.meta.env.DEV && (

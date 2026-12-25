@@ -42,6 +42,45 @@ export async function getProfile() {
   return res.data;
 }
 
+export async function changePassword({ oldPassword, newPassword, newPasswordConfirm }) {
+  const refresh = localStorage.getItem("refresh_token");
+  const payload = {
+    old_password: oldPassword,
+    new_password: newPassword,
+    new_password_confirm: newPasswordConfirm,
+  };
+  if (refresh) payload.refresh = refresh;
+  const res = await client.post("/auth/password/change/", payload);
+  return res.data;
+}
+
+export async function requestPasswordReset(email) {
+  const res = await client.post("/auth/password/reset/", { email });
+  return res.data;
+}
+
+export async function confirmPasswordReset({ uid, token, newPassword, newPasswordConfirm }) {
+  const res = await client.post("/auth/password/reset/confirm/", {
+    uid,
+    token,
+    new_password: newPassword,
+    new_password_confirm: newPasswordConfirm,
+  });
+  return res.data;
+}
+
+export async function exportAccountData() {
+  const res = await client.get("/auth/export/");
+  return res.data;
+}
+
+export async function deleteAccount(password) {
+  const res = await client.delete("/auth/account/", { data: { password } });
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+  return res.data;
+}
+
 export function isAuthenticated() {
   return !!localStorage.getItem("access_token");
 }

@@ -10,6 +10,9 @@ import MainLayout from "./components/layout/MainLayout.jsx";
 
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage.jsx"));
+const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage.jsx"));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage.jsx"));
+const PrivacyPage = lazy(() => import("./pages/PrivacyPage.jsx"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage.jsx"));
 const TasksPage = lazy(() => import("./pages/TasksPage.jsx"));
 const GoalsPage = lazy(() => import("./pages/GoalsPage.jsx"));
@@ -73,6 +76,9 @@ function AppContent() {
               </PublicRoute>
             }
           />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
 
           <Route
             element={

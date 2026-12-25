@@ -97,3 +97,45 @@ class UserPreferencesSerializer(serializers.ModelSerializer):
                 'preferred_work_end': 'Work end time must be after work start time.'
             })
         return attrs
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    """Serializer for authenticated password change."""
+    old_password = serializers.CharField(write_only=True, required=True)
+    new_password = serializers.CharField(write_only=True, required=True, min_length=8)
+    new_password_confirm = serializers.CharField(write_only=True, required=True)
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+        if not user.check_password(attrs['old_password']):
+            raise serializers.ValidationError({'old_password': ['Current password is incorrect.']})
+        if attrs['new_password'] != attrs['new_password_confirm']:
+            raise serializers.ValidationError({'new_password_confirm': ['Passwords do not match.']})
+        try:
+            validate_password(attrs['new_password'], user=user)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError({'new_password': list(e.messages)})
+        return attrs
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Serializer for requesting a password reset email."""
+    email = serializers.EmailField(required=True)
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """Serializer for completing a password reset using uid + signed token."""
+    uid = serializers.CharField(required=True)
+    token = serializers.CharField(required=True)
+    new_password = serializers.CharField(write_only=True, required=True, min_length=8)
+    new_password_confirm = serializers.CharField(write_only=True, required=True)
+
+    def validate(self, attrs):
+        if attrs['new_password'] != attrs['new_password_confirm']:
+            raise serializers.ValidationError({'new_password_confirm': ['Passwords do not match.']})
+        return attrs
+
+
+class AccountDeleteSerializer(serializers.Serializer):
+    """Requires current password confirmation before deleting account."""
+    password = serializers.CharField(write_only=True, required=True)

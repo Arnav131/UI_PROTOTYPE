@@ -83,9 +83,19 @@ export default function LoginPage() {
         </form>
 
         <p className="auth-footer">
+          <Link to="/forgot-password" className="auth-link">
+            Forgot password?
+          </Link>
+        </p>
+
+        <p className="auth-footer" style={{ marginTop: "0.5rem" }}>
           Don't have an account?{" "}
           <Link to="/register" className="auth-link">
             Register
+          </Link>
+          {" · "}
+          <Link to="/privacy" className="auth-link">
+            Privacy
           </Link>
         </p>
       </div>

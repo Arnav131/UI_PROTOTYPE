@@ -36,6 +36,17 @@ class RegisterRateThrottle(AnonRateThrottle):
         return api_settings.DEFAULT_THROTTLE_RATES.get(self.scope)
 
 
+class PasswordResetRateThrottle(AnonRateThrottle):
+    """
+    Rate limit for password reset requests & confirmations.
+    Throttles by client IP to prevent email spam or token brute-forcing.
+    """
+    scope = 'password_reset'
+
+    def get_rate(self):
+        return api_settings.DEFAULT_THROTTLE_RATES.get(self.scope)
+
+
 class AIChatRateThrottle(UserRateThrottle):
     """
     Rate limit for AI Assistant chat requests (/api/assistant/chat/).
