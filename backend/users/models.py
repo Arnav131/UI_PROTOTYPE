@@ -40,6 +40,10 @@ class UserPreferences(models.Model):
         default=60,
         help_text='Default task duration in minutes'
     )
+    buffer_minutes = models.IntegerField(
+        default=10,
+        help_text='Break gap in minutes between auto-planned tasks'
+    )
 
     # Scheduling
     auto_reschedule = models.BooleanField(

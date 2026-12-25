@@ -778,3 +778,211 @@ class ProposalBuilder:
             )
 
         return None
+
+
+# ============================================================
+# Phase 3F: Batch Day Planner (Priority-First + Buffer Gaps)
+# ============================================================
+
+@dataclass(frozen=True)
+class PlannedItem:
+    """A single task placed on the day's timeline by DayPlanner."""
+    task_id: str
+    title: str
+    priority: str
+    priority_score: int
+    priority_reason: str
+    start: datetime
+    end: datetime
+    duration_minutes: int
+
+    def to_dict(self) -> dict:
+        return {
+            'task_id': self.task_id,
+            'title': self.title,
+            'priority': self.priority,
+            'priority_score': self.priority_score,
+            'priority_reason': self.priority_reason,
+            'proposed_start': self.start.isoformat(),
+            'proposed_end': self.end.isoformat(),
+            'duration_minutes': self.duration_minutes,
+        }
+
+
+@dataclass(frozen=True)
+class DeferredItem:
+    """A task that could not be placed in the target day's remaining slots."""
+    task_id: str
+    title: str
+    priority: str
+    priority_score: int
+    duration_minutes: int
+    reason: str
+
+    def to_dict(self) -> dict:
+        return {
+            'task_id': self.task_id,
+            'title': self.title,
+            'priority': self.priority,
+            'priority_score': self.priority_score,
+            'duration_minutes': self.duration_minutes,
+            'reason': self.reason,
+        }
+
+
+@dataclass(frozen=True)
+class DayPlanResult:
+    """Output of a deterministic batch day plan."""
+    planned: List[PlannedItem]
+    deferred: List[DeferredItem]
+    buffer_minutes: int
+
+    def to_dict(self) -> dict:
+        return {
+            'buffer_minutes': self.buffer_minutes,
+            'planned': [p.to_dict() for p in self.planned],
+            'deferred': [d.to_dict() for d in self.deferred],
+            'summary': {
+                'planned_count': len(self.planned),
+                'deferred_count': len(self.deferred),
+                'planned_minutes': sum(p.duration_minutes for p in self.planned),
+            },
+        }
+
+
+class DayPlanner:
+    """
+    Deterministic batch scheduler that packs prioritized tasks into open
+    work-day slots with a configurable break buffer between blocks.
+
+    Rules:
+      - Never moves or overwrites existing/locked blocks.
+      - Packs tasks strictly in caller-provided priority order (highest score first).
+      - Applies buffer_minutes gap before and after existing blocks and after
+        each newly placed block.
+      - Never silently drops tasks: unplaceable items are returned in `deferred`
+        with plain-English reasons.
+    """
+
+    @staticmethod
+    def plan_day(
+        candidates: List[Tuple[TaskRequest, int, str]],
+        existing_blocks: List[ScheduleBlock],
+        work_start: datetime,
+        work_end: datetime,
+        buffer_minutes: int = 10,
+        max_tasks: Optional[int] = None,
+    ) -> DayPlanResult:
+        buf = timedelta(minutes=max(0, int(buffer_minutes or 0)))
+        occupied: List[ScheduleBlock] = list(existing_blocks)
+        planned: List[PlannedItem] = []
+        deferred: List[DeferredItem] = []
+
+        if work_start >= work_end:
+            for req, score, _reason in candidates:
+                dur_mins = max(1, int(req.duration.total_seconds() // 60))
+                deferred.append(DeferredItem(
+                    task_id=req.task_id,
+                    title=req.title,
+                    priority=req.priority,
+                    priority_score=score,
+                    duration_minutes=dur_mins,
+                    reason='No work hours left today',
+                ))
+            return DayPlanResult(planned=planned, deferred=deferred, buffer_minutes=int(buf.total_seconds() // 60))
+
+        # Expand occupied windows slightly by buffer when placing new tasks so
+        # newly placed items keep breathing room around existing blocks too.
+        def buffered_blocks(blocks: List[ScheduleBlock]) -> List[ScheduleBlock]:
+            if buf.total_seconds() <= 0:
+                return blocks
+            return [
+                ScheduleBlock(
+                    task_id=b.task_id,
+                    title=b.title,
+                    start=b.start - buf,
+                    end=b.end + buf,
+                    priority=b.priority,
+                    is_locked=b.is_locked,
+                    is_flexible=b.is_flexible,
+                )
+                for b in blocks
+            ]
+
+        for req, score, p_reason in candidates:
+            dur_mins = max(1, int(req.duration.total_seconds() // 60))
+
+            if max_tasks is not None and len(planned) >= max_tasks:
+                deferred.append(DeferredItem(
+                    task_id=req.task_id,
+                    title=req.title,
+                    priority=req.priority,
+                    priority_score=score,
+                    duration_minutes=dur_mins,
+                    reason='Daily task limit reached',
+                ))
+                continue
+
+            if req.deadline and req.deadline <= work_start:
+                deferred.append(DeferredItem(
+                    task_id=req.task_id,
+                    title=req.title,
+                    priority=req.priority,
+                    priority_score=score,
+                    duration_minutes=dur_mins,
+                    reason='Deadline already passed — review or reschedule',
+                ))
+                continue
+
+            free_slots = SlotFinder.find_free_slots(
+                buffered_blocks(occupied), work_start, work_end,
+            )
+            fitting = SlotFinder.find_fitting_slots(
+                free_slots, req.duration, req.deadline,
+            )
+
+            if not fitting:
+                reason = 'Longer than any open gap today'
+                if req.deadline and req.deadline < work_end:
+                    reason = 'Not enough time before deadline today'
+                elif not free_slots:
+                    reason = 'No time left today'
+                deferred.append(DeferredItem(
+                    task_id=req.task_id,
+                    title=req.title,
+                    priority=req.priority,
+                    priority_score=score,
+                    duration_minutes=dur_mins,
+                    reason=reason,
+                ))
+                continue
+
+            slot = fitting[0]
+            start = slot.start
+            end = start + req.duration
+
+            planned.append(PlannedItem(
+                task_id=req.task_id,
+                title=req.title,
+                priority=req.priority,
+                priority_score=score,
+                priority_reason=p_reason,
+                start=start,
+                end=end,
+                duration_minutes=dur_mins,
+            ))
+            occupied.append(ScheduleBlock(
+                task_id=req.task_id,
+                title=req.title,
+                start=start,
+                end=end,
+                priority=req.priority,
+                is_locked=False,
+                is_flexible=req.is_flexible,
+            ))
+
+        return DayPlanResult(
+            planned=planned,
+            deferred=deferred,
+            buffer_minutes=int(buf.total_seconds() // 60),
+        )

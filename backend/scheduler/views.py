@@ -7,10 +7,13 @@ from dataclasses import asdict
 
 from tasks.models import Task
 from .services import SchedulerService
+from .ai_rescheduler import suggest_reschedule_options
+from users.throttles import AIChatRateThrottle
 from .serializers import (
     SlotSerializer, ConflictReportSerializer, ScheduleProposalSerializer,
     DateFilterQuerySerializer, ProposeScheduleRequestSerializer,
-    ApplyScheduleProposalRequestSerializer
+    ApplyScheduleProposalRequestSerializer, PlanDayRequestSerializer,
+    BookSlotRequestSerializer, AISuggestRescheduleSerializer,
 )
 
 
@@ -23,7 +26,7 @@ class FreeSlotsView(views.APIView):
         if not query_serializer.is_valid():
             return Response(query_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        target_date = query_serializer.validated_data.get('date') or timezone.now().date()
+        target_date = query_serializer.validated_data.get('date') or SchedulerService.get_user_local_now(request.user).date()
         slots = SchedulerService.get_free_slots(request.user, target_date)
         
         # Convert TimeSlot dataclasses to dicts for serializer
@@ -45,7 +48,7 @@ class ConflictsView(views.APIView):
         if not query_serializer.is_valid():
             return Response(query_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        target_date = query_serializer.validated_data.get('date') or timezone.now().date()
+        target_date = query_serializer.validated_data.get('date') or SchedulerService.get_user_local_now(request.user).date()
         report = SchedulerService.check_conflicts_for_date(request.user, target_date)
         
         report_dict = {
@@ -102,5 +105,64 @@ class ApplyScheduleProposalView(views.APIView):
             proposed_start=data['proposed_start'],
             proposed_end=data['proposed_end'],
             reschedules=data.get('reschedules', []),
+        )
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class PlanDayView(views.APIView):
+    """POST /api/schedule/plan-day/ - Preview or atomically apply a priority-packed day plan."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        req_serializer = PlanDayRequestSerializer(data=request.data)
+        req_serializer.is_valid(raise_exception=True)
+        data = req_serializer.validated_data
+        result = SchedulerService.plan_day(
+            user=request.user,
+            target_date=data.get('date'),
+            buffer_minutes=data.get('buffer_minutes'),
+            task_ids=data.get('task_ids'),
+            max_tasks=data.get('max_tasks'),
+            apply=data.get('apply', False),
+        )
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class BookSlotView(views.APIView):
+    """POST /api/schedule/book-slot/ - Directly place a task into a chosen time slot."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        req_serializer = BookSlotRequestSerializer(data=request.data)
+        req_serializer.is_valid(raise_exception=True)
+        data = req_serializer.validated_data
+        result = SchedulerService.book_slot(
+            user=request.user,
+            task_id=data['task_id'],
+            start=data['start'],
+            end=data.get('end'),
+        )
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class AISuggestRescheduleView(views.APIView):
+    """POST /api/schedule/ai-suggest/ - AI-assisted slot & priority-swap suggestions (read-only)."""
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AIChatRateThrottle]
+
+    def post(self, request):
+        req_serializer = AISuggestRescheduleSerializer(data=request.data)
+        req_serializer.is_valid(raise_exception=True)
+        data = req_serializer.validated_data
+        task = get_object_or_404(Task, id=data['task_id'], user=request.user)
+        if task.status in (Task.Status.COMPLETED, Task.Status.CANCELLED):
+            return Response(
+                {'detail': 'Cannot reschedule a completed or cancelled task.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        result = suggest_reschedule_options(
+            user=request.user,
+            task=task,
+            target_date=data.get('date'),
         )
         return Response(result, status=status.HTTP_200_OK)

@@ -11,6 +11,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from goals.models import Goal
 from .models import Task
+from .priority import score_task_instance
 
 
 class TaskSerializer(serializers.ModelSerializer):
@@ -22,12 +23,14 @@ class TaskSerializer(serializers.ModelSerializer):
     )
     duration_minutes = serializers.SerializerMethodField(read_only=True)
     is_overdue = serializers.BooleanField(read_only=True)
+    priority_score = serializers.SerializerMethodField(read_only=True)
+    priority_reason = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = Task
         fields = (
             'id', 'title', 'description', 'notes',
-            'status', 'priority',
+            'status', 'priority', 'priority_score', 'priority_reason',
             'deadline', 'scheduled_start', 'scheduled_end',
             'estimated_duration', 'estimated_duration_minutes', 'duration_minutes',
             'preferred_time',
@@ -37,7 +40,10 @@ class TaskSerializer(serializers.ModelSerializer):
             'last_reminded_at',
             'is_overdue',
         )
-        read_only_fields = ('id', 'created_at', 'updated_at', 'completed_at', 'last_reminded_at', 'is_overdue')
+        read_only_fields = (
+            'id', 'created_at', 'updated_at', 'completed_at',
+            'last_reminded_at', 'is_overdue', 'priority_score', 'priority_reason',
+        )
         extra_kwargs = {
             'estimated_duration': {'read_only': True},
         }
@@ -62,6 +68,20 @@ class TaskSerializer(serializers.ModelSerializer):
                     data[field] = None
         return super().to_internal_value(data)
 
+    def _get_priority_meta(self, obj):
+        cache = self.context.setdefault('_priority_meta_cache', {})
+        if obj.id not in cache:
+            request = self.context.get('request')
+            user = request.user if request and hasattr(request, 'user') and request.user.is_authenticated else None
+            cache[obj.id] = score_task_instance(obj, user=user)
+        return cache[obj.id]
+
+    def get_priority_score(self, obj):
+        return self._get_priority_meta(obj)['score']
+
+    def get_priority_reason(self, obj):
+        return self._get_priority_meta(obj)['primary_reason']
+
     def get_duration_minutes(self, obj):
         if obj.estimated_duration:
             return int(obj.estimated_duration.total_seconds() / 60)
@@ -81,11 +101,15 @@ class TaskSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'estimated_duration_minutes': 'Duration must be positive.'
                 })
+            if duration_mins > 1440:
+                raise serializers.ValidationError({
+                    'estimated_duration_minutes': 'Duration cannot exceed 1440 minutes (24 hours).'
+                })
             attrs['estimated_duration'] = timedelta(minutes=duration_mins)
 
         # Auto-calculate scheduled_end if start and duration are provided
-        start = attrs.get('scheduled_start') or (self.instance and self.instance.scheduled_start)
-        duration = attrs.get('estimated_duration') or (self.instance and self.instance.estimated_duration)
+        start = attrs.get('scheduled_start', self.instance.scheduled_start if self.instance else None)
+        duration = attrs.get('estimated_duration', self.instance.estimated_duration if self.instance else None)
 
         if start and duration and 'scheduled_end' not in attrs:
             attrs['scheduled_end'] = start + duration
@@ -96,8 +120,8 @@ class TaskSerializer(serializers.ModelSerializer):
         if is_locked and is_flexible:
             attrs['is_flexible'] = False  # Locked implies not flexible
 
-        # Validate: scheduled_end must be after scheduled_start
-        end = attrs.get('scheduled_end')
+        # Validate: scheduled_end must be after scheduled_start (including partial PATCH)
+        end = attrs.get('scheduled_end', self.instance.scheduled_end if self.instance else None)
         if start and end and end <= start:
             raise serializers.ValidationError({
                 'scheduled_end': 'End time must be after start time.'
@@ -124,6 +148,20 @@ class TaskCompactSerializer(serializers.ModelSerializer):
             'is_locked', 'is_flexible',
             'deadline',
         )
+
+    def _get_priority_meta(self, obj):
+        cache = self.context.setdefault('_priority_meta_cache', {})
+        if obj.id not in cache:
+            request = self.context.get('request')
+            user = request.user if request and hasattr(request, 'user') and request.user.is_authenticated else None
+            cache[obj.id] = score_task_instance(obj, user=user)
+        return cache[obj.id]
+
+    def get_priority_score(self, obj):
+        return self._get_priority_meta(obj)['score']
+
+    def get_priority_reason(self, obj):
+        return self._get_priority_meta(obj)['primary_reason']
 
     def get_duration_minutes(self, obj):
         if obj.estimated_duration:

@@ -11,7 +11,6 @@ from dateutil import parser as date_parser
 
 from tasks.models import Task
 from users.models import UserPreferences
-from scheduler.services import SchedulerService
 
 logger = logging.getLogger(__name__)
 
@@ -92,63 +91,6 @@ TOOL_DEFINITIONS = [
             }
         }
     },
-    {
-        "type": "function",
-        "function": {
-            "name": "propose_schedule",
-            "description": "Calculate an optimal, conflict-free schedule slot for a task using the deterministic scheduler engine.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "task_id": {
-                        "type": "string",
-                        "description": "UUID of an existing un-scheduled or existing task"
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "Title if proposing for a hypothetical/new task"
-                    },
-                    "duration_minutes": {
-                        "type": "integer",
-                        "description": "Duration in minutes if proposing for a hypothetical/new task"
-                    },
-                    "target_date": {
-                        "type": "string",
-                        "description": "Target date in YYYY-MM-DD format (defaults to today or tomorrow)"
-                    }
-                }
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "reschedule_task",
-            "description": "Reschedule an existing task to a new start/end time. Requires user approval before applying.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "task_id": {
-                        "type": "string",
-                        "description": "UUID of the task to reschedule"
-                    },
-                    "new_start": {
-                        "type": "string",
-                        "description": "New start time in ISO format or YYYY-MM-DD HH:MM"
-                    },
-                    "new_end": {
-                        "type": "string",
-                        "description": "New end time in ISO format or YYYY-MM-DD HH:MM"
-                    },
-                    "reason": {
-                        "type": "string",
-                        "description": "Reason for rescheduling"
-                    }
-                },
-                "required": ["task_id", "new_start"]
-            }
-        }
-    }
 ]
 
 
@@ -287,100 +229,6 @@ def execute_query_tasks(user, status: str = "ACTIVE", date: str | None = None,
     }
 
 
-def execute_propose_schedule(user, task_id: str | None = None, title: str | None = None,
-                             duration_minutes: int | None = None, target_date: str | None = None) -> dict:
-    """Propose an optimal schedule slot using deterministic SchedulerService."""
-    target_task = None
-    if task_id:
-        try:
-            target_task = Task.objects.get(id=task_id, user=user)
-        except Task.DoesNotExist:
-            return {"success": False, "error": f"Task with ID {task_id} not found."}
-
-    if target_task:
-        proposal = SchedulerService.propose_schedule_for_task(user, target_task)
-    else:
-        dur = timedelta(minutes=int(duration_minutes or 30))
-        task_data = {
-            "title": title or "Focus Task",
-            "estimated_duration": dur,
-            "deadline": None
-        }
-        if target_date:
-            try:
-                d = datetime.strptime(target_date, "%Y-%m-%d").date()
-                task_data["deadline"] = timezone.make_aware(datetime.combine(d, time(23, 59)))
-            except ValueError:
-                pass
-        proposal = SchedulerService.propose_schedule_for_new_task(user, task_data)
-
-    prop_data = proposal.to_dict()
-    start_str = prop_data.get('proposed_start')
-    end_str = prop_data.get('proposed_end')
-    task_name = target_task.title if target_task else (title or "Focus Task")
-
-    proposal_dict = {
-        "task_id": proposal.task_id,
-        "task_title": task_name,
-        "status": proposal.status,
-        "proposed_start": start_str,
-        "proposed_end": end_str,
-        "reason": proposal.reason,
-        "has_conflicts": len(proposal.reschedules) > 0,
-        "reschedules": prop_data.get('reschedules', []),
-        "requires_confirmation": True
-    }
-
-    if proposal.proposed_start:
-        time_desc = f"{proposal.proposed_start.strftime('%b %d at %I:%M %p')} to {proposal.proposed_end.strftime('%I:%M %p')}"
-        msg = f"Proposed slot for '{task_name}': {time_desc} ({proposal.reason})."
-    else:
-        msg = f"Unable to find an open slot for '{task_name}' ({proposal.reason})."
-
-    return {
-        "success": proposal.status != "REJECTED",
-        "action": "schedule_proposed",
-        "proposal": proposal_dict,
-        "message": msg
-    }
-
-
-def execute_reschedule_task(user, task_id: str, new_start: str, new_end: str | None = None, reason: str = "") -> dict:
-    """Prepare a rescheduling proposal for an existing task requiring confirmation."""
-    try:
-        task = Task.objects.get(id=task_id, user=user)
-    except Task.DoesNotExist:
-        return {"success": False, "error": f"Task with ID {task_id} not found."}
-
-    parsed_start = parse_iso_datetime(new_start)
-    if not parsed_start:
-        return {"success": False, "error": f"Invalid start datetime: {new_start}"}
-
-    parsed_end = parse_iso_datetime(new_end) if new_end else None
-    if not parsed_end:
-        dur = task.estimated_duration or timedelta(minutes=30)
-        parsed_end = parsed_start + dur
-
-    proposal_dict = {
-        "task_id": str(task.id),
-        "task_title": task.title,
-        "proposed_start": parsed_start.isoformat(),
-        "proposed_end": parsed_end.isoformat(),
-        "current_start": task.scheduled_start.isoformat() if task.scheduled_start else None,
-        "current_end": task.scheduled_end.isoformat() if task.scheduled_end else None,
-        "reason": reason,
-        "reschedules": [],
-        "requires_confirmation": True
-    }
-
-    return {
-        "success": True,
-        "action": "reschedule_proposed",
-        "proposal": proposal_dict,
-        "message": f"Reschedule proposal prepared for '{task.title}' to {parsed_start.strftime('%b %d at %I:%M %p')}. Ready for confirmation."
-    }
-
-
 # ============================================================================
 # Central Dispatcher
 # ============================================================================
@@ -388,8 +236,6 @@ def execute_reschedule_task(user, task_id: str, new_start: str, new_end: str | N
 TOOL_DISPATCH = {
     "create_task": execute_create_task,
     "query_tasks": execute_query_tasks,
-    "propose_schedule": execute_propose_schedule,
-    "reschedule_task": execute_reschedule_task,
 }
 
 
@@ -402,13 +248,16 @@ def dispatch_tool_call(user, function_name: str, arguments: dict) -> dict:
             "error": f"Tool '{function_name}' is not recognized."
         }
 
+    if not isinstance(arguments, dict):
+        return {"success": False, "error": "Invalid tool arguments."}
+
     try:
-        logger.info(f"Dispatching tool '{function_name}' for user {user.username}: {arguments}")
+        logger.info("Dispatching tool '%s' for user %s", function_name, user.username)
         result = func(user=user, **arguments)
         return result
     except Exception as e:
-        logger.exception(f"Error executing tool '{function_name}': {e}")
+        logger.exception("Error executing tool '%s': %s", function_name, e)
         return {
             "success": False,
-            "error": f"Failed executing {function_name}: {str(e)}"
+            "error": f"Could not complete '{function_name}' due to invalid input or an internal error."
         }

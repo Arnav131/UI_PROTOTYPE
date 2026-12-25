@@ -10,8 +10,6 @@ from ai_service.tools import (
     dispatch_tool_call,
     execute_create_task,
     execute_query_tasks,
-    execute_propose_schedule,
-    execute_reschedule_task,
 )
 from ai_service.client import build_system_prompt, AssistantAIService
 
@@ -29,13 +27,11 @@ class AIServiceToolsTestCase(TestCase):
         )
 
     def test_tool_definitions_schema(self):
-        """Verify tool declarations conform to required schema."""
-        self.assertGreaterEqual(len(TOOL_DEFINITIONS), 4)
+        """Verify AI tool declarations exclude scheduling/proposal tools."""
         names = [t["function"]["name"] for t in TOOL_DEFINITIONS]
-        self.assertIn("create_task", names)
-        self.assertIn("query_tasks", names)
-        self.assertIn("propose_schedule", names)
-        self.assertIn("reschedule_task", names)
+        self.assertEqual(names, ["create_task", "query_tasks"])
+        self.assertNotIn("propose_schedule", names)
+        self.assertNotIn("reschedule_task", names)
 
     def test_execute_create_task(self):
         """Verify task creation via tool call."""
@@ -70,36 +66,12 @@ class AIServiceToolsTestCase(TestCase):
         self.assertNotIn("My Task 2", titles)
         self.assertNotIn("Other Task", titles)
 
-    def test_execute_propose_schedule(self):
-        """Verify propose_schedule returns structured proposal with requires_confirmation."""
-        task = Task.objects.create(
-            user=self.user,
-            title="Deep Work Session",
-            estimated_duration=timedelta(minutes=60)
-        )
-        res = execute_propose_schedule(user=self.user, task_id=str(task.id))
-        self.assertTrue(res["success"])
-        self.assertIn("proposal", res)
-        proposal = res["proposal"]
-        self.assertEqual(proposal["task_id"], str(task.id))
-        self.assertTrue(proposal["requires_confirmation"])
-        self.assertIn("proposed_start", proposal)
-        self.assertIn("proposed_end", proposal)
-
-    def test_execute_reschedule_task(self):
-        """Verify reschedule_task prepares a proposal requiring confirmation."""
-        now = timezone.now()
-        task = Task.objects.create(
-            user=self.user,
-            title="Existing Meeting",
-            scheduled_start=now + timedelta(hours=1),
-            scheduled_end=now + timedelta(hours=2)
-        )
-        target_start = (now + timedelta(days=1, hours=3)).isoformat()
-        res = execute_reschedule_task(user=self.user, task_id=str(task.id), new_start=target_start)
-        self.assertTrue(res["success"])
-        self.assertTrue(res["proposal"]["requires_confirmation"])
-        self.assertEqual(res["proposal"]["task_id"], str(task.id))
+    def test_removed_scheduling_tools_rejected(self):
+        """Verify propose_schedule and reschedule_task are rejected by dispatcher."""
+        res_prop = dispatch_tool_call(self.user, "propose_schedule", {})
+        res_resched = dispatch_tool_call(self.user, "reschedule_task", {})
+        self.assertFalse(res_prop["success"])
+        self.assertFalse(res_resched["success"])
 
     def test_build_system_prompt(self):
         """Verify system prompt includes user tone and timezone."""

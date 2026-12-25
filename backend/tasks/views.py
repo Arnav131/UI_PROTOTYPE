@@ -17,6 +17,7 @@ from django.db.models import Q
 from .models import Task
 from .serializers import TaskSerializer
 from .reminder_engine import ReminderEngine
+from .priority import get_user_day_bounds, get_user_local_now, score_task_instance
 from goals.models import Goal
 
 
@@ -76,21 +77,71 @@ class TaskViewSet(viewsets.ModelViewSet):
         # Optional filters via query params
         status_filter = self.request.query_params.get('status')
         if status_filter:
+            valid_statuses = {choice[0] for choice in Task.Status.choices}
+            if status_filter not in valid_statuses:
+                raise ValidationError({'status': [f'Invalid status. Expected one of: {", ".join(sorted(valid_statuses))}.']})
             qs = qs.filter(status=status_filter)
 
         priority_filter = self.request.query_params.get('priority')
         if priority_filter:
+            valid_priorities = {choice[0] for choice in Task.Priority.choices}
+            if priority_filter not in valid_priorities:
+                raise ValidationError({'priority': [f'Invalid priority. Expected one of: {", ".join(sorted(valid_priorities))}.']})
             qs = qs.filter(priority=priority_filter)
+
+        unscheduled_filter = self.request.query_params.get('unscheduled')
+        if unscheduled_filter and unscheduled_filter.lower() in ('true', '1', 'yes'):
+            qs = qs.filter(scheduled_start__isnull=True)
+            if not status_filter:
+                qs = qs.filter(status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS])
+        elif unscheduled_filter and unscheduled_filter.lower() in ('false', '0', 'no'):
+            qs = qs.filter(scheduled_start__isnull=False)
 
         date_filter = self.request.query_params.get('date')
         if date_filter:
             try:
-                datetime.strptime(date_filter, '%Y-%m-%d').date()
+                target_date = datetime.strptime(date_filter, '%Y-%m-%d').date()
             except ValueError:
                 raise ValidationError({'date': ['Invalid date format. Expected YYYY-MM-DD.']})
-            qs = qs.filter(scheduled_start__date=date_filter)
+            day_start, day_end = get_user_day_bounds(self.request.user, target_date)
+            qs = qs.filter(scheduled_start__gte=day_start, scheduled_start__lt=day_end)
 
         return qs
+
+    def list(self, request, *args, **kwargs):
+        ordering_param = request.query_params.get('ordering', '')
+        if ordering_param == 'smart':
+            queryset = self.filter_queryset(self.get_queryset())
+            now = get_user_local_now(request.user)
+            tasks = list(queryset)
+            far_future = datetime(9999, 12, 31, tzinfo=now.tzinfo)
+            meta_map = {t.id: score_task_instance(t, user=request.user, now=now) for t in tasks}
+
+            def smart_key(t):
+                dur_mins = int(t.estimated_duration.total_seconds() // 60) if t.estimated_duration else 60
+                dl = t.deadline if t.deadline else far_future
+                return (-meta_map[t.id]['score'], dl, dur_mins, t.created_at)
+
+            tasks.sort(key=smart_key)
+            page = self.paginate_queryset(tasks)
+            ctx = self.get_serializer_context()
+            ctx['_priority_meta_cache'] = meta_map
+            if page is not None:
+                serializer = self.get_serializer(page, many=True, context=ctx)
+                return self.get_paginated_response(serializer.data)
+            serializer = self.get_serializer(tasks, many=True, context=ctx)
+            return Response(serializer.data)
+
+        return super().list(request, *args, **kwargs)
+
+    @action(detail=True, methods=['post'])
+    def unschedule(self, request, id=None):
+        """Remove a task from the timeline, returning it to the unscheduled queue."""
+        task = self.get_object()
+        task.scheduled_start = None
+        task.scheduled_end = None
+        task.save(update_fields=['scheduled_start', 'scheduled_end', 'updated_at'])
+        return Response(self.get_serializer(task).data)
 
     @action(detail=True, methods=['post'])
     def complete(self, request, id=None):
@@ -151,18 +202,23 @@ class TaskViewSet(viewsets.ModelViewSet):
         - Priority breakdown & Goals summary
         """
         user = request.user
-        local_now = timezone.localtime(timezone.now())
+        local_now = get_user_local_now(user)
         today = local_now.date()
+        user_tz = local_now.tzinfo
+        day_start, day_end = get_user_day_bounds(user, today)
 
-        # 1. Today's stats
+        # 1. Today's stats (timezone-aware ranges, safe on Postgres UTC)
         user_tasks = Task.objects.filter(user=user)
         today_scheduled_or_due = user_tasks.filter(
-            Q(scheduled_start__date=today) | Q(deadline__date=today)
+            Q(scheduled_start__gte=day_start, scheduled_start__lt=day_end) |
+            Q(deadline__gte=day_start, deadline__lt=day_end)
         )
         completed_today_qs = user_tasks.filter(
             status=Task.Status.COMPLETED
         ).filter(
-            Q(updated_at__date=today) | Q(scheduled_start__date=today) | Q(deadline__date=today)
+            Q(updated_at__gte=day_start, updated_at__lt=day_end) |
+            Q(scheduled_start__gte=day_start, scheduled_start__lt=day_end) |
+            Q(deadline__gte=day_start, deadline__lt=day_end)
         ).distinct()
 
         completed_today_count = completed_today_qs.count()
@@ -170,21 +226,43 @@ class TaskViewSet(viewsets.ModelViewSet):
         total_today_denom = max(scheduled_today_count, completed_today_count)
         completion_rate = round((completed_today_count / total_today_denom) * 100) if total_today_denom > 0 else 0
 
-        # 2. Focus Time (completed tasks duration)
-        completed_tasks_with_dur = user_tasks.filter(
-            status=Task.Status.COMPLETED,
-            estimated_duration__isnull=False
+        # 2. Focus Time (completed tasks duration + verified focus tracker hours if present)
+        all_completed_qs = user_tasks.filter(status=Task.Status.COMPLETED)
+        total_focus_seconds = sum(
+            dur.total_seconds()
+            for dur in all_completed_qs.filter(estimated_duration__isnull=False)
+            .values_list('estimated_duration', flat=True)
         )
-        total_focus_seconds = sum(t.estimated_duration.total_seconds() for t in completed_tasks_with_dur)
         total_focus_minutes = int(total_focus_seconds // 60)
-        focus_hours = round(total_focus_minutes / 60, 1)
 
-        # 3. Streaks (consecutive calendar days with completed tasks)
-        all_completed = user_tasks.filter(status=Task.Status.COMPLETED)
-        completed_dates = set(
-            timezone.localtime(t.updated_at).date()
-            for t in all_completed
-        )
+        # 3. Streaks & 90-day counts (using user's timezone)
+        completed_dates = set()
+        date_counts = {}
+        for ts in all_completed_qs.values_list('updated_at', flat=True):
+            d = ts.astimezone(user_tz).date()
+            completed_dates.add(d)
+            date_counts[d] = date_counts.get(d, 0) + 1
+
+        # Integrate verified productive focus tracker data without overwriting date_counts
+        try:
+            from tracker.models import HourlyAudit
+            user_audits = HourlyAudit.objects.filter(user=user)
+            tracker_focus_mins = user_audits.aggregate(
+                total=models.Sum('productive_minutes')
+            )['total'] or 0
+            total_focus_minutes += tracker_focus_mins
+
+            for hour_start, prod_mins in user_audits.filter(
+                productive_minutes__gte=20
+            ).values_list('hour_start', 'productive_minutes'):
+                audit_d = hour_start.astimezone(user_tz).date()
+                completed_dates.add(audit_d)
+                points = max(1, round(prod_mins / 30))
+                date_counts[audit_d] = date_counts.get(audit_d, 0) + points
+        except Exception:
+            pass
+
+        focus_hours = round(total_focus_minutes / 60, 1)
 
         current_streak = 0
         if today in completed_dates:
@@ -212,11 +290,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                     temp_streak = 1
             best_streak = max(best_streak, max_streak)
 
-        # 4. 90-Day Activity Heatmap
-        date_counts = {}
-        for d in (timezone.localtime(t.updated_at).date() for t in all_completed):
-            date_counts[d] = date_counts.get(d, 0) + 1
-
+        # 4. 90-Day Activity Heatmap (preserves combined task + focus activity counts)
         heatmap_90d = []
         start_date = today - timedelta(days=89)
         for i in range(90):
@@ -238,24 +312,29 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "intensity": intensity,
             })
 
-        # 5. Priority breakdown of active tasks
+        # 5. Priority breakdown of active tasks (single SQL aggregation)
+        active_qs = user_tasks.filter(status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS])
         priority_breakdown = {
             Task.Priority.CRITICAL: 0,
             Task.Priority.HIGH: 0,
             Task.Priority.MEDIUM: 0,
             Task.Priority.LOW: 0,
         }
-        for t in user_tasks.filter(status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS]):
-            if t.priority in priority_breakdown:
-                priority_breakdown[t.priority] += 1
+        for row in active_qs.values('priority').annotate(cnt=models.Count('id')):
+            if row['priority'] in priority_breakdown:
+                priority_breakdown[row['priority']] = row['cnt']
 
-        # 6. Goals Summary
+        # 6. Goals Summary (single SQL aggregation)
         user_goals = Goal.objects.filter(user=user)
+        goal_counts = {
+            row['status']: row['cnt']
+            for row in user_goals.values('status').annotate(cnt=models.Count('id'))
+        }
         goal_summary = {
-            "total": user_goals.count(),
-            "active": user_goals.filter(status=Goal.Status.ACTIVE).count(),
-            "completed": user_goals.filter(status=Goal.Status.COMPLETED).count(),
-            "paused": user_goals.filter(status=Goal.Status.PAUSED).count(),
+            "total": sum(goal_counts.values()),
+            "active": goal_counts.get(Goal.Status.ACTIVE, 0),
+            "completed": goal_counts.get(Goal.Status.COMPLETED, 0),
+            "paused": goal_counts.get(Goal.Status.PAUSED, 0),
         }
 
         return Response({
@@ -272,8 +351,8 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "total_focus_minutes": total_focus_minutes,
                 "focus_hours": focus_hours,
             },
-            "active_tasks_count": user_tasks.filter(status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS]).count(),
-            "total_completed_tasks": all_completed.count(),
+            "active_tasks_count": sum(priority_breakdown.values()),
+            "total_completed_tasks": all_completed_qs.count(),
             "priority_breakdown": priority_breakdown,
             "goal_summary": goal_summary,
             "heatmap_90d": heatmap_90d,

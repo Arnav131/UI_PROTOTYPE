@@ -52,3 +52,26 @@ class ApplyScheduleProposalRequestSerializer(serializers.Serializer):
     proposed_end = serializers.DateTimeField(required=True)
     reschedules = RescheduleApplyItemSerializer(many=True, required=False, default=list)
 
+
+class PlanDayRequestSerializer(serializers.Serializer):
+    date = serializers.DateField(required=False)
+    buffer_minutes = serializers.IntegerField(required=False, min_value=0, max_value=60)
+    task_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        max_length=100,
+    )
+    max_tasks = serializers.IntegerField(required=False, min_value=1, max_value=30)
+    apply = serializers.BooleanField(required=False, default=False)
+
+
+class BookSlotRequestSerializer(serializers.Serializer):
+    task_id = serializers.UUIDField(required=True)
+    start = serializers.DateTimeField(required=True)
+    end = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class AISuggestRescheduleSerializer(serializers.Serializer):
+    task_id = serializers.UUIDField(required=True)
+    date = serializers.DateField(required=False)
+

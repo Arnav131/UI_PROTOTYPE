@@ -56,12 +56,11 @@ Current Active Tasks Snapshot:
 {task_summary}
 
 Tool Calling Guidelines:
-1. When the user asks to create, add, or schedule a task, invoke `create_task`.
+1. When the user asks to create or add a task, invoke `create_task`.
 2. When the user asks what tasks they have, what's due, or to find something, invoke `query_tasks`.
-3. When the user asks for the best time slot or schedule optimization, invoke `propose_schedule`.
-4. When the user asks to move or reschedule a task, invoke `reschedule_task`.
-5. After tools are executed, summarize clearly and concisely what action occurred. If a proposal or reschedule requires user approval, mention that they can confirm or adjust it directly on the action card.
-6. Always respect the user's local timezone ({prefs.timezone}).
+3. Do NOT invent or propose time-block schedules; if the user wants to plan or time-block their day, briefly point them to the one-click "Auto-Plan Day" button on the Tasks or Schedule page.
+4. After tools are executed, summarize clearly and concisely what happened.
+5. Always respect the user's local timezone ({prefs.timezone}).
 """
     return prompt.strip()
 
@@ -78,7 +77,7 @@ class AssistantAIService:
     def client(self):
         if self._client is None and self.api_key:
             import groq
-            self._client = groq.Groq(api_key=self.api_key)
+            self._client = groq.Groq(api_key=self.api_key, timeout=15.0)
         return self._client
 
     def generate_chat_response(self, user, conversation_history: list[dict], user_message: str) -> dict:
@@ -190,9 +189,9 @@ class AssistantAIService:
             }
 
         except Exception as e:
-            logger.exception(f"Error during AI Assistant execution: {e}")
+            logger.exception("Error during AI Assistant execution: %s", e)
             return {
-                "reply": f"I encountered an error processing your request: {str(e)}. Please try again or verify your settings.",
+                "reply": "I ran into a temporary issue processing that request. Please try again in a moment, or manage your tasks directly from the Tasks page.",
                 "tool_calls": [],
                 "tool_results": [],
                 "proposals": []
