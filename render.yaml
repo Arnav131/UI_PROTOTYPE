@@ -1,6 +1,7 @@
 # Render Infrastructure as Code (Blueprint)
 # Documentation: https://render.com/docs/blueprint-spec
 # Database: External Neon Lakebase Postgres (set DATABASE_URL in Render dashboard)
+# Note: Daily flushexpiredtokens runs via GitHub Actions later to stay 100% free on Render.
 
 services:
   # =========================================================
@@ -62,24 +63,3 @@ services:
     envVars:
       - key: VITE_API_BASE_URL
         value: "https://productivity-backend.onrender.com/api"
-
-  # =========================================================
-  # 3. Daily Maintenance Cron (Prune Expired JWT Blacklist)
-  # =========================================================
-  - type: cron
-    name: productivity-flush-tokens
-    runtime: python
-    rootDir: backend
-    schedule: "0 3 * * *"
-    buildCommand: pip install -r requirements.txt
-    startCommand: python manage.py flushexpiredtokens
-    region: singapore
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.10.9
-      - key: DEBUG
-        value: "False"
-      - key: SECRET_KEY
-        sync: false
-      - key: DATABASE_URL
-        sync: false
