@@ -33,24 +33,38 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Verify Migrations Are In Sync
+        run: python manage.py makemigrations --check --dry-run
+        env:
+          SKIP_DOTENV: "1"
+          DEBUG: "True"
+          SECRET_KEY: "django-insecure-test-ci-key-for-automated-verification-only-50-chars"
+
       - name: Verify Django System Checks
         run: python manage.py check --deploy
         env:
+          SKIP_DOTENV: "1"
           DEBUG: "False"
-          SECRET_KEY: "django-insecure-test-ci-key-for-automated-verification-only-50-chars"
-          ALLOWED_HOSTS: "localhost,127.0.0.1"
+          SECRET_KEY: "prod-ci-verification-key-non-development-9876543210-abcdefghij"
+          ALLOWED_HOSTS: "example.com"
+          SECURE_SSL_REDIRECT: "True"
+          SECURE_HSTS_SECONDS: "31536000"
 
       - name: Run Backend Unit & Integration Tests
         run: python manage.py test
         env:
+          SKIP_DOTENV: "1"
           SECRET_KEY: "django-insecure-test-ci-key-for-automated-verification-only-50-chars"
           DEBUG: "True"
+          SECURE_SSL_REDIRECT: "False"
 
       - name: Run Security Audit Tests
         run: python manage.py test tests_security
         env:
+          SKIP_DOTENV: "1"
           SECRET_KEY: "django-insecure-test-ci-key-for-automated-verification-only-50-chars"
           DEBUG: "True"
+          SECURE_SSL_REDIRECT: "False"
 
   # =========================================================
   # Frontend Testing & Production Build

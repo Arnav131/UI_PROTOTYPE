@@ -5,20 +5,20 @@ databases:
   - name: productivity-db
     databaseName: productivity_db
     user: productivity_user
-    plan: free
+    plan: free # Upgrade to starter+ for backups/PITR when onboarding real users
     region: oregon
 
 services:
   # =========================================================
-  # 1. Django REST Framework Backend Service
+  # 1. Django REST Framework Backend Service (gthread workers)
   # =========================================================
   - type: web
     name: productivity-backend
     runtime: python
     rootDir: backend
     buildCommand: ./build.sh
-    startCommand: gunicorn config.wsgi:application
-    plan: free
+    startCommand: gunicorn config.wsgi:application --workers 2 --threads 4 --timeout 30 --max-requests 1000 --max-requests-jitter 100
+    plan: free # Upgrade to starter for always-on zero cold-starts
     region: oregon
     healthCheckPath: /api/health/
     autoDeploy: true
@@ -33,12 +33,18 @@ services:
         fromDatabase:
           name: productivity-db
           property: connectionString
+      - key: REDIS_URL
+        sync: false # Set to Upstash Redis URL (rediss://...) for shared throttling/cache
       - key: GROQ_API_KEY
-        sync: false
+        sync: false # Optional: enables AI-assisted reschedule explanations & Assistant chat
       - key: GROQ_MODEL
         value: "llama-3.3-70b-versatile"
+      - key: FRONTEND_URL
+        value: "https://productivity-frontend.onrender.com"
       - key: ALLOWED_HOSTS
-        value: ".onrender.com,localhost,127.0.0.1"
+        value: ".onrender.com"
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://productivity-frontend.onrender.com"
       - key: SECURE_PROXY_SSL_HEADER
         value: "True"
       - key: SECURE_SSL_REDIRECT
@@ -53,7 +59,7 @@ services:
     name: productivity-frontend
     runtime: static
     rootDir: frontend
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     plan: free
     region: oregon
@@ -64,7 +70,27 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_BASE_URL
-        fromService:
-          type: web
-          name: productivity-backend
-          property: host
+        value: "https://productivity-backend.onrender.com/api"
+
+  # =========================================================
+  # 3. Daily Maintenance Cron (Prune Expired JWT Blacklist)
+  # =========================================================
+  - type: cron
+    name: productivity-flush-tokens
+    runtime: python
+    rootDir: backend
+    schedule: "0 3 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python manage.py flushexpiredtokens
+    region: oregon
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.9
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: productivity-db
+          property: connectionString
