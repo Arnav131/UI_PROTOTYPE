@@ -103,6 +103,18 @@ export default function SchedulePage() {
     loadScheduleData();
   }, [loadScheduleData]);
 
+  useEffect(() => {
+    if (!openRescheduleTaskId) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        setOpenRescheduleTaskId(null);
+        setAiSuggestion(null);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openRescheduleTaskId]);
+
   const shiftDay = (delta) => {
     const [y, m, d] = selectedDate.split("-").map(Number);
     const next = new Date(y, m - 1, d + delta);
@@ -506,8 +518,8 @@ export default function SchedulePage() {
         </div>
       )}
 
-      {/* MAIN GRID: Highlighted Priority Queue (Main 2fr) + Compact Timeline (1fr) */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.75fr) minmax(0, 1fr)", gap: "1.25rem", alignItems: "start" }}>
+      {/* MAIN GRID: Highlighted Priority Queue (Main) + Compact Timeline */}
+      <div className="schedule-grid">
         {/* MAIN PANEL: Highlighted Priority Queue */}
         <div
           className="glass card"

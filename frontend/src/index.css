@@ -1469,3 +1469,90 @@ select {
     max-width: none;
   }
 }
+
+/* ============ Phase 2: Responsive, Accessibility & Inline Notices ============ */
+
+.schedule-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.inline-notice {
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  background: rgba(255, 209, 102, 0.12);
+  border: 1px solid rgba(255, 209, 102, 0.4);
+  color: #fff6e5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.inline-notice button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.75;
+  padding: 0 4px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .schedule-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 800px) {
+  .sidebar-nav span[style*="uppercase"] {
+    display: none;
+  }
+  .main-topbar {
+    padding: 12px 14px 0;
+    gap: 10px;
+  }
+  .main-body {
+    padding: 14px 14px 40px;
+  }
+  .year-bar {
+    padding: 6px 12px;
+    gap: 10px;
+  }
+  .year-bar-value {
+    font-size: 24px;
+  }
+  .live-clock-time {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 600px) {
+  .main-topbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .year-bar {
+    justify-content: space-between;
+  }
+  .live-clock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    gap: 8px;
+  }
+}

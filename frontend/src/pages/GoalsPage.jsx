@@ -9,6 +9,7 @@ import {
   unlinkTaskFromGoal,
 } from "../api/goals.js";
 import { getTasks, completeTask, reopenTask } from "../api/tasks.js";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 
 const STATUS_FILTERS = ["ALL", "ACTIVE", "COMPLETED", "PAUSED"];
 
@@ -33,6 +34,16 @@ export default function GoalsPage() {
   const [availableTasks, setAvailableTasks] = useState([]);
   const [selectedTaskToLink, setSelectedTaskToLink] = useState("");
   const [linkingGoalId, setLinkingGoalId] = useState(null);
+  const [pendingDeleteGoal, setPendingDeleteGoal] = useState(null);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setModalOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [modalOpen]);
 
   const loadGoals = useCallback(async () => {
     setLoading(true);
@@ -107,18 +118,24 @@ export default function GoalsPage() {
       loadGoals();
     } catch (err) {
       console.error("Error saving goal:", err);
-      alert("Failed to save goal. Please check your inputs.");
+      setError("Failed to save goal. Please check your inputs.");
     }
   };
 
-  const handleDeleteGoal = async (id, title) => {
-    if (!window.confirm(`Are you sure you want to delete goal "${title}"?`)) return;
+  const handleDeleteGoal = (id, title) => {
+    setPendingDeleteGoal({ id, title });
+  };
+
+  const confirmDeleteGoal = async () => {
+    const target = pendingDeleteGoal;
+    setPendingDeleteGoal(null);
+    if (!target) return;
     try {
-      await deleteGoal(id);
-      setGoals((prev) => prev.filter((g) => g.id !== id));
+      await deleteGoal(target.id);
+      setGoals((prev) => prev.filter((g) => g.id !== target.id));
     } catch (err) {
       console.error("Error deleting goal:", err);
-      alert("Failed to delete goal.");
+      setError("Failed to delete goal.");
     }
   };
 
@@ -160,7 +177,7 @@ export default function GoalsPage() {
       setSelectedTaskToLink("");
     } catch (err) {
       console.error("Error linking task:", err);
-      alert("Failed to link task.");
+      setError("Failed to link task.");
     }
   };
 
@@ -653,6 +670,20 @@ export default function GoalsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteGoal)}
+        title="Delete Goal"
+        message={
+          pendingDeleteGoal
+            ? `Delete goal "${pendingDeleteGoal.title}"? Linked tasks will remain in your task list.`
+            : ""
+        }
+        confirmLabel="Delete"
+        destructive
+        onConfirm={confirmDeleteGoal}
+        onCancel={() => setPendingDeleteGoal(null)}
+      />
     </div>
   );
 }

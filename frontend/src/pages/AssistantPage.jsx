@@ -12,6 +12,7 @@ import {
   deleteChatSession,
   clearChat,
 } from "../api/assistant.js";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 
 const QUICK_PROMPTS = [
   "What are my top priority tasks right now?",
@@ -27,6 +28,7 @@ export default function AssistantPage() {
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [confirmState, setConfirmState] = useState(null);
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -155,42 +157,56 @@ export default function AssistantPage() {
     }
   };
 
-  const handleDeleteSession = async (e, sessionId) => {
+  const handleDeleteSession = (e, sessionId) => {
     e.stopPropagation();
-    if (!window.confirm("Delete this conversation thread?")) return;
-
-    try {
-      await deleteChatSession(sessionId);
-      const remaining = sessions.filter((s) => s.id !== sessionId);
-      setSessions(remaining);
-      if (activeSessionId === sessionId) {
-        if (remaining.length > 0) {
-          setActiveSessionId(remaining[0].id);
-        } else {
-          handleCreateNewSession();
+    setConfirmState({
+      title: "Delete Conversation",
+      message: "Delete this conversation thread? This cannot be undone.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          await deleteChatSession(sessionId);
+          const remaining = sessions.filter((s) => s.id !== sessionId);
+          setSessions(remaining);
+          if (activeSessionId === sessionId) {
+            if (remaining.length > 0) {
+              setActiveSessionId(remaining[0].id);
+            } else {
+              handleCreateNewSession();
+            }
+          }
+        } catch (err) {
+          console.error("Failed to delete session:", err);
+          setError("Could not delete conversation.");
         }
-      }
-    } catch (err) {
-      console.error("Failed to delete session:", err);
-    }
+      },
+    });
   };
 
-  const handleClearCurrentChat = async () => {
+  const handleClearCurrentChat = () => {
     if (!activeSessionId) return;
-    if (!window.confirm("Clear all messages in this conversation?")) return;
-
-    try {
-      await clearChat(activeSessionId);
-      setMessages([]);
-    } catch (err) {
-      console.error("Failed to clear chat:", err);
-    }
+    setConfirmState({
+      title: "Clear Conversation",
+      message: "Clear all messages in this conversation?",
+      confirmLabel: "Clear",
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          await clearChat(activeSessionId);
+          setMessages([]);
+        } catch (err) {
+          console.error("Failed to clear chat:", err);
+          setError("Could not clear messages.");
+        }
+      },
+    });
   };
 
   // Speak assistant message via Web Speech API
   const handleSpeak = (text) => {
     if (!("speechSynthesis" in window)) {
-      alert("Text-to-speech is not supported in this browser.");
+      setError("Text-to-speech is not supported in this browser.");
       return;
     }
     window.speechSynthesis.cancel();
@@ -634,6 +650,16 @@ export default function AssistantPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        destructive
+        onConfirm={() => confirmState?.onConfirm?.()}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 }

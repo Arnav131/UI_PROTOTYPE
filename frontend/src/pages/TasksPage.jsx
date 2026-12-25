@@ -9,7 +9,7 @@
  * - Progressive disclosure modal (basic fields visible; advanced options collapsed).
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   getTasks,
   createTask,
@@ -23,6 +23,7 @@ import { getFreeSlots, bookSlot } from "../api/schedule.js";
 import { getPreferences } from "../api/preferences.js";
 import { toLocalDateString, toLocalDatetimeInputString } from "../utils.js";
 import DayPlanModal from "../components/schedule/DayPlanModal.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 const PRIORITY_SHORT = { LOW: "L", MEDIUM: "M", HIGH: "H", CRITICAL: "C" };
@@ -72,11 +73,15 @@ export default function TasksPage() {
   const [showPlanModal, setShowPlanModal] = useState(false);
 
   // Quick-add state
+  const quickInputRef = useRef(null);
   const [quickTitle, setQuickTitle] = useState("");
   const [quickPriority, setQuickPriority] = useState("MEDIUM");
   const [quickDuration, setQuickDuration] = useState(30);
   const [quickWhen, setQuickWhen] = useState("queue"); // queue | today | tomorrow
   const [addingQuick, setAddingQuick] = useState(false);
+
+  // Confirm delete dialog
+  const [pendingDelete, setPendingDelete] = useState(null);
 
   // Modal state
   const [showModal, setShowModal] = useState(false);
@@ -137,6 +142,28 @@ export default function TasksPage() {
   useEffect(() => {
     loadTasks();
   }, [loadTasks]);
+
+  // Keyboard shortcuts: "/" focuses quick-add, Escape closes modal
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape" && showModal) {
+        setShowModal(false);
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !showModal &&
+        !showPlanModal &&
+        !pendingDelete &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+      ) {
+        e.preventDefault();
+        quickInputRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showModal, showPlanModal, pendingDelete]);
 
   const handleQuickAdd = async (e) => {
     e.preventDefault();
@@ -297,10 +324,17 @@ export default function TasksPage() {
     }
   };
 
-  const handleDelete = async (task) => {
-    if (!window.confirm(`Delete "${task.title}"?`)) return;
+  const handleDelete = (task) => {
+    setPendingDelete(task);
+  };
+
+  const confirmDelete = async () => {
+    const task = pendingDelete;
+    setPendingDelete(null);
+    if (!task) return;
     try {
       await deleteTask(task.id);
+      flash(`Deleted "${task.title}".`);
       await loadTasks();
     } catch {
       flash("Could not delete task.");
@@ -371,11 +405,12 @@ export default function TasksPage() {
         }}
       >
         <input
+          ref={quickInputRef}
           type="text"
           className="form-input glass-inset"
           value={quickTitle}
           onChange={(e) => setQuickTitle(e.target.value)}
-          placeholder="Quick add a task and hit Enter..."
+          placeholder="Quick add a task (press / to focus, Enter to save)..."
           style={{ flex: "1 1 220px", minWidth: "180px" }}
         />
 
@@ -818,6 +853,16 @@ export default function TasksPage() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete Task"
+        message={pendingDelete ? `Delete "${pendingDelete.title}"? This cannot be undone.` : ""}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

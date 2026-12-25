@@ -56,6 +56,14 @@ export default function DayPlanModal({ date, defaultBuffer = 10, onClose, onAppl
     loadPreview(bufferMinutes);
   }, [bufferMinutes, loadPreview]);
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const handleApply = async () => {
     setApplying(true);
     setError("");

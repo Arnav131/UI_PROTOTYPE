@@ -41,15 +41,18 @@ function PublicRoute({ children }) {
   return children;
 }
 
+const VALID_SCENES = new Set(["ramen_shop", "cozy_study_room", "moonlit_garden", "rainy_rooftop"]);
+
 function AppContent() {
-  const scene = localStorage.getItem("scene") || "ramen_shop";
+  const storedScene = localStorage.getItem("scene");
+  const scene = VALID_SCENES.has(storedScene) ? storedScene : "ramen_shop";
 
   return (
     <>
       <div
         className="scene-bg"
         style={{
-          backgroundImage: `url(/assets/backgrounds/${scene}.png)`,
+          backgroundImage: `url(/assets/backgrounds/${scene}.webp)`,
         }}
       />
       <Suspense fallback={<RouteFallback />}>

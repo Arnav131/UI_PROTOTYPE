@@ -14,6 +14,7 @@ export default function PomodoroClock() {
   const [saved, setSaved] = useState(false);
   const [isFloating, setIsFloating] = useState(false);
   const [pipOpen, setPipOpen] = useState(false);
+  const [notice, setNotice] = useState("");
   const [position, setPosition] = useState({ x: 24, y: 110 });
 
   const endTimeRef = useRef(null);
@@ -101,7 +102,7 @@ export default function PomodoroClock() {
       return;
     }
     if (!("documentPictureInPicture" in window)) {
-      alert("Document Picture-in-Picture is not supported in this browser. Try latest Chrome, Edge, or Brave.");
+      setNotice("Document PiP isn't supported in this browser — use Float instead, or try Chrome/Edge/Brave.");
       return;
     }
     try {
@@ -142,7 +143,7 @@ export default function PomodoroClock() {
       });
     } catch (e) {
       console.error(e);
-      alert("Could not open PiP window: " + e.message);
+      setNotice("Could not open PiP window. Try Float instead.");
     }
   };
 
@@ -304,6 +305,13 @@ export default function PomodoroClock() {
           Reset
         </button>
       </div>
+
+      {notice && (
+        <div className="inline-notice" role="status">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice("")} aria-label="Dismiss">✕</button>
+        </div>
+      )}
 
       {saved && (
         <div className="saved-note">

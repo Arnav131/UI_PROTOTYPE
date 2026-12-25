@@ -6,6 +6,7 @@ export default function TimerStopwatch() {
   const [mode, setMode] = useState("stopwatch");
   const [isFloating, setIsFloating] = useState(false);
   const [pipOpen, setPipOpen] = useState(false);
+  const [notice, setNotice] = useState("");
   const [position, setPosition] = useState({ x: 20, y: 100 });
   const [displaySeconds, setDisplaySeconds] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
@@ -113,7 +114,7 @@ export default function TimerStopwatch() {
   const openPiP = async () => {
     if (pipWindowRef.current) { pipWindowRef.current.close(); return; }
     if (!("documentPictureInPicture" in window)) {
-      alert("Document PiP support nahi hai! Latest Chrome/Edge/Brave use karo.");
+      setNotice("Document PiP isn't supported in this browser — use Float instead, or try Chrome/Edge/Brave.");
       return;
     }
     try {
@@ -154,7 +155,7 @@ export default function TimerStopwatch() {
       });
     } catch (e) {
       console.error(e);
-      alert("PiP open nahi hua: " + e.message);
+      setNotice("Could not open PiP window. Try Float instead.");
     }
   };
 
@@ -251,6 +252,13 @@ export default function TimerStopwatch() {
           </button>
           <button className="btn-secondary" onClick={resetAll}>{icon("reset")} Reset</button>
         </div>
+
+        {notice && (
+          <div className="inline-notice" role="status">
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice("")} aria-label="Dismiss">✕</button>
+          </div>
+        )}
       </div>
     </div>
   );
